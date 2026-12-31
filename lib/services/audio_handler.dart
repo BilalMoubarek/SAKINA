@@ -239,7 +239,7 @@ class MyAudioHandler extends BaseAudioHandler {
   Future<void> stop() async {
     _sleepTimer?.cancel();
     _sleepTimer = null;
-    isSoundOn = false;
+    // Keep the selected ambience enabled so it resumes with the next Surah.
     await _soundPlayer.pause();
     await _player.stop();
     await super.stop();
