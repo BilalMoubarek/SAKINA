@@ -53,6 +53,10 @@ jobs:
         run: flutter test
       - name: Accept Android SDK licenses
         run: yes | flutter doctor --android-licenses
+      - name: Install pinned Android NDK
+        run: |
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.14904198"
       - name: Build Android release APK
         run: flutter build apk --release
       - name: Upload Android APK
