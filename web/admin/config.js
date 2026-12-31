@@ -1,7 +1,6 @@
 // SAKINA Admin public configuration.
-// Replace with the URL and publishable key from the dedicated SAKINA Supabase project.
-// Never put a service_role or secret key in this file.
+// The publishable key is intended for public clients; never expose a secret/service_role key.
 window.SAKINA_SUPABASE_CONFIG = {
-  url: "YOUR_SUPABASE_PROJECT_URL",
-  publishableKey: "YOUR_SUPABASE_PUBLISHABLE_KEY"
+  url: "https://fmzqtxtkptylgrtbhtrb.supabase.co",
+  publishableKey: "sb_publishable_tTc3xbYFoby-DzkanhQK_Q_q5FELXmP"
 };
