@@ -20,9 +20,9 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  late Recitator defaultRecitator;
   final pageManager = getIt<PageManager>();
   late final List<Recitator> recitations;
+  Recitator? defaultRecitator;
   int defaultRecitatorId = 7;
 
   @override
@@ -32,152 +32,270 @@ class _SettingsPageState extends State<SettingsPage> {
     _loadPrefs();
   }
 
-  void _goToPlayStore() async {
-    InAppReview inAppReview = InAppReview.instance;
-
-    if (await inAppReview.isAvailable()) inAppReview.openStoreListing();
-  }
-
-  void _shareHandler(context) async {
-    late final ShareResult result;
-    try {
-      result = await Share.shareXFiles(
-          [XFile("assets\\icons\\whiteOnPurple_512x512.png")],
-          text:
-              "Check out this cool App to listen to the holy Quran with calming nature sounds in the background\n: https://play.google.com/store/apps/details?id=com.alaksoftware.quranify&pcampaignid=web_share");
-    } catch (e) {
-      result = await Share.share(
-          "Check out this cool App to listen to the holy Quran with calming nature sounds in the background\n: https://play.google.com/store/apps/details?id=com.alaksoftware.quranify&pcampaignid=web_share");
-    }
-    if (result.status == ShareResultStatus.success) {
-      if (mounted) showSnackBar(context, "Thank your for sharing my App :)");
-    }
-  }
-
   Future<void> _loadPrefs() async {
-    defaultRecitatorId =
-        await (SharedPrefs.getDefaultRecitator()) ?? defaultRecitatorId;
+    final savedId = await SharedPrefs.getDefaultRecitator();
+    if (!mounted) return;
+    final selected = recitations.where((r) => r.id == (savedId ?? defaultRecitatorId));
     setState(() {
-      defaultRecitator =
-          recitations.firstWhere((reciter) => reciter.id == defaultRecitatorId);
+      if (selected.isNotEmpty) {
+        defaultRecitator = selected.first;
+        defaultRecitatorId = selected.first.id;
+      } else if (recitations.isNotEmpty) {
+        defaultRecitator = recitations.first;
+        defaultRecitatorId = recitations.first.id;
+      }
     });
   }
 
-  void changeReciter(Recitator? newRecitator) async {
-    if (newRecitator != null) {
-      setState(() {
-        defaultRecitator = newRecitator;
-        defaultRecitatorId = newRecitator.id;
-      });
-      SharedPrefs.setDefaultRecitator(newRecitator.id);
-      await pageManager.setDefaultRecitator(newRecitator.id);
-    }
+  Future<void> changeReciter(Recitator? newRecitator) async {
+    if (newRecitator == null) return;
+    setState(() {
+      defaultRecitator = newRecitator;
+      defaultRecitatorId = newRecitator.id;
+    });
+    await SharedPrefs.setDefaultRecitator(newRecitator.id);
+    await pageManager.setDefaultRecitator(newRecitator.id);
+    if (mounted) Navigator.pop(context);
   }
 
   void openRecitatorsSetting() {
-    showDialog(
-        context: context,
-        builder: (context) => Dialog(
-              child: ListView.builder(
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Choose a reciter', style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 12),
+              Flexible(
+                child: ListView.builder(
                   shrinkWrap: true,
                   itemCount: recitations.length,
-                  itemBuilder: (context, index) {
+                  itemBuilder: (_, index) {
                     final reciter = recitations[index];
-
-                    return RadioListTile(
-                      title: Text(reciter.name),
-                      groupValue: defaultRecitator.id,
+                    return RadioListTile<int>(
                       value: reciter.id,
-                      onChanged: (int? newId) =>
-                          changeReciter(recitations.firstWhere(
-                        (recitator) => recitator.id == newId,
-                      )),
+                      groupValue: defaultRecitatorId,
+                      title: Text(reciter.name),
+                      activeColor: Theme.of(context).colorScheme.primary,
+                      onChanged: (_) => changeReciter(reciter),
                     );
-                  }),
-            ));
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _goToPlayStore() async {
+    final review = InAppReview.instance;
+    if (await review.isAvailable()) await review.openStoreListing();
+  }
+
+  Future<void> _shareHandler() async {
+    final result = await Share.share(
+      'Discover SAKINA — a calm space to listen to the Holy Quran.',
+    );
+    if (result.status == ShareResultStatus.success && mounted) {
+      showSnackBar(context, 'Thank you for sharing SAKINA');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final themeProvider = Provider.of<ThemeProvider>(context);
+    final colors = Theme.of(context).colorScheme;
 
-    return Column(
-      children: [
-        // dark and light mode
-        settingsTile(context,
-            title: "Dark Mode",
-            child:
-
-                // switch
-                CupertinoSwitch(
-              value: themeProvider.isDarkMode,
-              onChanged: (_) => themeProvider.toggleTheme(),
-            )),
-
-        // defualt recitator
-        InkWell(
-            onTap: openRecitatorsSetting,
-            child: settingsTile(context,
-                title: "Default Recitator",
-                child: Text(recitations
-                    .firstWhere((reciter) =>
-                        reciter.id == (defaultRecitatorId)) // Mishari
-                    .name))),
-
-        // Feedback button
-        InkWell(
-          onTap: _goToPlayStore,
-          child: settingsTile(context,
-              title: "Rate App in store",
-              child: const Icon(Icons.star_rate_outlined)),
-        ),
-
-        // Share App Button
-        InkWell(
-            onTap: () => _shareHandler(context),
-            child: settingsTile(context,
-                title: "Share App with others",
-                child: const Icon(Icons.share))),
-
-        InkWell(
-          onTap: () => BetterFeedback.of(context).show(
-            submitFeedback,
+    return SafeArea(
+      top: false,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 30),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF174F42), Color(0xFF34765E)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 54,
+                  height: 54,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: .13),
+                    borderRadius: BorderRadius.circular(17),
+                  ),
+                  child: const Icon(Icons.spa_rounded, color: Color(0xFFE5D2A7), size: 29),
+                ),
+                const SizedBox(width: 15),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Make SAKINA yours', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700)),
+                      SizedBox(height: 5),
+                      Text('A quieter, more personal listening experience.', style: TextStyle(color: Colors.white70, height: 1.4, fontSize: 12)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-          child: settingsTile(context,
-              title: "Report Bug",
-              child: const Icon(Icons.bug_report_outlined)),
-        ),
-
-        // Kofi Donation Button
-        KofiButton(
-            kofiName: "alaksoftware",
-            kofiColor: KofiColor.Red,
-            onDonation: () {
-              // TODO
-            }),
-      ],
+          const SizedBox(height: 24),
+          _sectionTitle(context, 'PREFERENCES'),
+          _settingsCard(context, [
+            _settingRow(
+              context,
+              icon: Icons.dark_mode_outlined,
+              title: 'Dark appearance',
+              subtitle: 'Use a softer theme in low light',
+              trailing: CupertinoSwitch(
+                value: themeProvider.isDarkMode,
+                onChanged: (_) => themeProvider.toggleTheme(),
+              ),
+            ),
+            _settingDivider(context),
+            _settingRow(
+              context,
+              icon: Icons.mic_none_rounded,
+              title: 'Default reciter',
+              subtitle: defaultRecitator?.name ?? 'Loading reciters…',
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: openRecitatorsSetting,
+            ),
+          ]),
+          const SizedBox(height: 23),
+          _sectionTitle(context, 'SUPPORT SAKINA'),
+          _settingsCard(context, [
+            _settingRow(
+              context,
+              icon: Icons.star_outline_rounded,
+              title: 'Rate the app',
+              subtitle: 'Share your feedback with us',
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: _goToPlayStore,
+            ),
+            _settingDivider(context),
+            _settingRow(
+              context,
+              icon: Icons.share_outlined,
+              title: 'Share SAKINA',
+              subtitle: 'Invite someone to listen',
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: _shareHandler,
+            ),
+            _settingDivider(context),
+            _settingRow(
+              context,
+              icon: Icons.bug_report_outlined,
+              title: 'Report a problem',
+              subtitle: 'Help us improve your experience',
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => BetterFeedback.of(context).show(submitFeedback),
+            ),
+          ]),
+          const SizedBox(height: 24),
+          Center(
+            child: Column(
+              children: [
+                const Text('SAKINA', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 3, fontSize: 12)),
+                const SizedBox(height: 5),
+                Text('FIND YOUR PEACE  ·  VERSION 1.0', style: TextStyle(color: colors.onSurface.withValues(alpha: .45), fontSize: 9, letterSpacing: 1.1)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          Center(
+            child: KofiButton(
+              kofiName: 'alaksoftware',
+              kofiColor: KofiColor.Red,
+              onDonation: () {},
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
 
-Widget settingsTile(BuildContext context,
-        {required String title, Widget? child}) =>
-    Container(
-      decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.secondary,
-          borderRadius: BorderRadius.circular(12)),
-      padding: const EdgeInsets.all(16),
-      margin: const EdgeInsets.all(25),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          // dark mode
-          Text(
-            title,
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
+Widget _sectionTitle(BuildContext context, String title) => Padding(
+  padding: const EdgeInsets.only(left: 5, bottom: 10),
+  child: Text(
+    title,
+    style: TextStyle(
+      color: Theme.of(context).colorScheme.primary,
+      fontSize: 10,
+      fontWeight: FontWeight.w800,
+      letterSpacing: 1.7,
+    ),
+  ),
+);
 
-          if (child != null) child
-        ],
-      ),
-    );
+Widget _settingsCard(BuildContext context, List<Widget> children) => Container(
+  decoration: BoxDecoration(
+    color: Theme.of(context).cardTheme.color,
+    borderRadius: BorderRadius.circular(20),
+    border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: .35)),
+  ),
+  child: Column(children: children),
+);
+
+Widget _settingDivider(BuildContext context) => Divider(
+  height: 1,
+  indent: 62,
+  endIndent: 16,
+  color: Theme.of(context).dividerColor.withValues(alpha: .3),
+);
+
+Widget _settingRow(
+  BuildContext context, {
+  required IconData icon,
+  required String title,
+  required String subtitle,
+  required Widget trailing,
+  VoidCallback? onTap,
+}) => InkWell(
+  onTap: onTap,
+  borderRadius: BorderRadius.circular(18),
+  child: Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+    child: Row(
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.secondary,
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Icon(icon, color: Theme.of(context).colorScheme.primary, size: 20),
+        ),
+        const SizedBox(width: 13),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+              const SizedBox(height: 4),
+              Text(subtitle, style: TextStyle(color: Theme.of(context).hintColor, fontSize: 11)),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        trailing,
+      ],
+    ),
+  ),
+);
