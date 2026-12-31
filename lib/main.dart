@@ -175,7 +175,7 @@ class _HomePageState extends State<HomePage> {
   ]);
 
   Widget hero() {
-    final last = surahs.where((s)=>s.id==lastId).firstOrNull;
+    final matches = surahs.where((s)=>s.id==lastId);\n    final Surah? last = matches.isEmpty ? null : matches.first;
     return Padding(padding:const EdgeInsets.fromLTRB(19,10,19,3),child:Container(
       width:double.infinity,padding:const EdgeInsets.all(23),
       decoration:BoxDecoration(gradient:const LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[Color(0xFF153D33),Color(0xFF2E6B55),Color(0xFF477E62)]),borderRadius:BorderRadius.circular(26)),
@@ -252,6 +252,6 @@ class _HomePageState extends State<HomePage> {
   void chooseReciter() => showModalBottomSheet(context:context,showDragHandle:true,builder:(ctx)=>SafeArea(child:ListView(shrinkWrap:true,children:[
     const Padding(padding:EdgeInsets.all(18),child:Text('اختر القارئ',style:TextStyle(fontSize:18,fontWeight:FontWeight.w800))),
     for(final r in reciters) RadioListTile<int>(value:r.$1,groupValue:reciterId,title:Text(r.$2),activeColor:leaf,
-      onChanged:(id){if(id==null)return;setState((){reciterId=id;reciterName=r.$2;});Navigator.pop(ctx);if(current!=null)play(current!);}),
+      onChanged:(id){if(id==null)return;setState((){reciterId=id;reciter=r.$2;});Navigator.pop(ctx);if(current!=null)play(current!);}),
   ])));
 }
