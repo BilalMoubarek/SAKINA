@@ -175,7 +175,8 @@ class _HomePageState extends State<HomePage> {
   ]);
 
   Widget hero() {
-    final matches = surahs.where((s)=>s.id==lastId);\n    final Surah? last = matches.isEmpty ? null : matches.first;
+    final matches = surahs.where((s)=>s.id==lastId);
+    final Surah? last = matches.isEmpty ? null : matches.first;
     return Padding(padding:const EdgeInsets.fromLTRB(19,10,19,3),child:Container(
       width:double.infinity,padding:const EdgeInsets.all(23),
       decoration:BoxDecoration(gradient:const LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[Color(0xFF153D33),Color(0xFF2E6B55),Color(0xFF477E62)]),borderRadius:BorderRadius.circular(26)),
