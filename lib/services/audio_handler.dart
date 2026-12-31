@@ -299,7 +299,9 @@ class MyAudioHandler extends BaseAudioHandler {
       case 'setSoundVolume':
         final volume = extras?['volume'];
         if (volume is num) {
-          await _soundPlayer.setVolume(volume.toDouble().clamp(0.0, 1.0));
+          await _soundPlayer.setVolume(
+            volume.toDouble().clamp(0.0, 1.0).toDouble(),
+          );
         }
         break;
 
