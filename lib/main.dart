@@ -148,23 +148,30 @@ class _MyHomePageState extends State<MyHomePage> {
                   handlePop(isChooseMode),
               child: Scaffold(
                   backgroundColor: Theme.of(context).colorScheme.surface,
-                  bottomNavigationBar: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 5, 20, 15),
-                    child: GNav(
+                  bottomNavigationBar: SafeArea(
+                    top: false,
+                    child: Container(
+                      margin: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).cardTheme.color,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: Theme.of(context).dividerColor.withValues(alpha: .35)),
+                        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .045), blurRadius: 24, offset: const Offset(0, 8))],
+                      ),
+                      child: GNav(
                         selectedIndex: pageIndex,
-                        padding: const EdgeInsets.all(16),
-                        tabBackgroundColor:
-                            Theme.of(context).colorScheme.secondary,
+                        padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 13),
+                        tabBorderRadius: 17,
+                        tabBackgroundColor: Theme.of(context).colorScheme.secondary,
+                        color: Theme.of(context).hintColor,
+                        activeColor: Theme.of(context).colorScheme.primary,
                         onTabChange: (value) {
                           setState(() {
                             pageIndex = value;
-
                             if (value == 0) {
-                              filteredSurahs =
-                                  pageManager.favoritesNotifier.value;
-                              filteredSurahs.sort(
-                                (a, b) => a.id.compareTo(b.id),
-                              );
+                              filteredSurahs = [...pageManager.favoritesNotifier.value]
+                                ..sort((a, b) => a.id.compareTo(b.id));
                             } else if (value == 1) {
                               filteredSurahs = surahs;
                             }
@@ -172,11 +179,12 @@ class _MyHomePageState extends State<MyHomePage> {
                         },
                         gap: 8,
                         tabs: const [
-                          GButton(
-                              icon: Icons.favorite_border, text: "Favorites"),
-                          GButton(icon: Icons.home, text: "Home"),
-                          GButton(icon: Icons.settings, text: "Settings"),
-                        ]),
+                          GButton(icon: Icons.favorite_rounded, text: "Saved"),
+                          GButton(icon: Icons.menu_book_rounded, text: "Quran"),
+                          GButton(icon: Icons.tune_rounded, text: "Settings"),
+                        ],
+                      ),
+                    ),
                   ),
                   appBar: pageIndex == 2
                       ? AppBar(
