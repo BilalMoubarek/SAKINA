@@ -109,7 +109,7 @@ class _HomePageState extends State<HomePage> {
     try {
       String url;
       if (reciterId == 92) {
-        url = 'https://server11.mp3quran.net/yasser/${s.id.toString().padLeft(3, '0')}.mp3';
+        url = 'https://server11.mp3quran.net/yasser/${s.id.toString().padLeft(3, "0")}.mp3';
       } else {
         final r = await http.get(Uri.parse('$api/chapter_recitations/$reciterId/${s.id}'));
         if (r.statusCode != 200) throw Exception();
