@@ -12,10 +12,10 @@ import 'notifiers/play_button_notifier.dart';
 import 'notifiers/progress_notifier.dart';
 import 'package:audio_service/audio_service.dart';
 import 'services/service_locator.dart';
-import 'package:just_audio/just_audio.dart';
 
 class PageManager {
   final _audioHandler = getIt<AudioHandler>();
+
   // Listeners: Updates going to the UI
   final currentSongTitleNotifier = ValueNotifier<String>('');
   final playlistNotifier = ValueNotifier<List<String>>([]);
@@ -25,9 +25,11 @@ class PageManager {
   final isLastSongNotifier = ValueNotifier<bool>(true);
   final isShuffleModeEnabledNotifier = ValueNotifier<bool>(false);
   final repeatModeNotifier = RepeatModeNotifer();
-  final currentRecitator = ValueNotifier<Recitator>(Recitator.fromJson(
-      recitations.toList().firstWhere(
-          (reciter) => reciter["id"] == 7))); // Mishary Rashid Al-Afasy
+  final currentRecitator = ValueNotifier<Recitator>(
+    Recitator.fromJson(
+      recitations.firstWhere((reciter) => reciter['id'] == 7),
+    ),
+  );
   final currentSoundIndex = ValueNotifier<int>(0);
   final quranVolume = ValueNotifier<double>(1);
   final soundVolume = ValueNotifier<double>(1);
@@ -36,172 +38,193 @@ class PageManager {
   final isChooseMode = ValueNotifier<bool>(false);
   final choosedSurahs = ValueNotifier<List<Surah>>([]);
   final sleepTimer = ValueNotifier<int>(0);
+
   Timer? _timer;
 
   List<MediaItem> get playlist => _audioHandler.queue.value;
 
-  // all surahs
   final List<Surah> _surahs = List.generate(
-      allSurahs.length, (index) => Surah.fromJson(allSurahs[index]));
+    allSurahs.length,
+    (index) => Surah.fromJson(allSurahs[index]),
+  );
 
-  // all recitators
   final List<Recitator> _recitators = List.generate(
-      recitations.length, (index) => Recitator.fromJson(recitations[index]));
+    recitations.length,
+    (index) => Recitator.fromJson(recitations[index]),
+  );
 
-// Method to set sleep timer, so that audio stops automatically after given time
+  // Stops playback after the requested number of minutes.
   void setSleepTimer(int minutes) {
-    _audioHandler.customAction("setSleepTimer", {"minutes": minutes});
-    sleepTimer.value = minutes;
     _timer?.cancel();
-    _timer = Timer.periodic(
-      const Duration(minutes: 1),
-      (timer) {
-        sleepTimer.value--;
-        if (sleepTimer.value == 0) timer.cancel();
-      },
+    _timer = null;
+
+    final safeMinutes = minutes > 0 ? minutes : 0;
+    _audioHandler.customAction(
+      'setSleepTimer',
+      {'minutes': safeMinutes},
     );
-  }
+    sleepTimer.value = safeMinutes;
 
-// choose Surah function for choose mode
-  void chooseSurah(Surah surah) {
-    if (isChooseMode.value) {
-      if (choosedSurahs.value.contains(surah)) {
-        choosedSurahs.value.remove(surah);
-      } else {
-        choosedSurahs.value.add(surah);
+    if (safeMinutes == 0) return;
+
+    _timer = Timer.periodic(const Duration(minutes: 1), (timer) {
+      final remaining = sleepTimer.value - 1;
+      sleepTimer.value = remaining > 0 ? remaining : 0;
+      if (sleepTimer.value == 0) {
+        timer.cancel();
+        _timer = null;
       }
-      choosedSurahs.value = choosedSurahs.value.toList();
-    }
+    });
   }
 
-// activated/deactivates choose mode
+  void chooseSurah(Surah surah) {
+    if (!isChooseMode.value) return;
+
+    final selected = List<Surah>.of(choosedSurahs.value);
+    if (selected.contains(surah)) {
+      selected.remove(surah);
+    } else {
+      selected.add(surah);
+    }
+    choosedSurahs.value = selected;
+  }
+
   void switchChooseMode() {
     isChooseMode.value = !isChooseMode.value;
     if (!isChooseMode.value) {
-      choosedSurahs.value.clear();
+      choosedSurahs.value = [];
     }
   }
 
-  Future _initFavorites() async {
+  Future<void> _initFavorites() async {
     favoritesNotifier.value = await SharedPrefs.getFavorites();
   }
 
-  Future _initRecentlyPlayed() async {
+  Future<void> _initRecentlyPlayed() async {
     recentlyPlayedNotifier.value = await SharedPrefs.getRecentlyPlayed();
   }
 
-  // updates favorites list to newFavorites parameter
-  Future changeFavorites(List<Surah> newFavorites) async {
-    favoritesNotifier.value = newFavorites.toList();
+  Future<void> changeFavorites(List<Surah> newFavorites) async {
+    favoritesNotifier.value = List<Surah>.of(newFavorites);
     await SharedPrefs.setFavorites(newFavorites);
   }
 
-  /// will add chosen surahs to favorites if one of the chosen surahs is not already in favorites
-  /// else it will remove all chosen surahs from favorites
-  Future addChosenSurahsToFavorites() async {
-    final favorites = favoritesNotifier.value;
-    final chosen = choosedSurahs.value;
+  Future<void> addChosenSurahsToFavorites() async {
+    final favorites = List<Surah>.of(favoritesNotifier.value);
+    final chosen = List<Surah>.of(choosedSurahs.value);
+    if (chosen.isEmpty) return;
 
-    // returns true if all surahs are already in favorites
-    bool allInFavorites = !chosen.every(
-      (surah) => !favorites.contains(surah),
-    );
+    final allAlreadyFavorite =
+        chosen.every((surah) => favorites.contains(surah));
 
-    if (allInFavorites) {
-      favorites.removeWhere((surah) => chosen.contains(surah));
+    if (allAlreadyFavorite) {
+      favorites.removeWhere(chosen.contains);
     } else {
-      chosen.removeWhere((surah) => favorites.contains(surah));
-      favoritesNotifier.value.addAll(choosedSurahs.value);
+      for (final surah in chosen) {
+        if (!favorites.contains(surah)) favorites.add(surah);
+      }
     }
 
-    changeFavorites(favoritesNotifier.value);
+    await changeFavorites(favorites);
   }
 
   Future<void> changeRecitator(int id) async {
-    currentRecitator.value = _recitators.firstWhere(
+    final recitator = _recitators.firstWhere(
       (element) => element.id == id,
     );
+    currentRecitator.value = recitator;
 
-    stop();
+    await stop();
     await _loadNewPlaylist();
-    play();
+    await play();
   }
 
   Future<void> _initDefaultRecitator() async {
-    final int? defaultRecitatorId = await SharedPrefs.getDefaultRecitator();
+    final defaultRecitatorId = await SharedPrefs.getDefaultRecitator();
     if (defaultRecitatorId == null) {
       currentRecitator.value = Recitator.fromJson(
-          recitations.toList().firstWhere((reciter) => reciter["id"] == 7));
+        recitations.firstWhere((reciter) => reciter['id'] == 7),
+      );
     } else {
-      setDefaultRecitator(defaultRecitatorId, init: true);
+      await setDefaultRecitator(defaultRecitatorId, init: true);
     }
   }
 
-  /// Method to change the default recitator by the id of the recitator
-  Future<void> setDefaultRecitator(int recitatorId, {bool init = false}) async {
-    currentRecitator.value = recitators.firstWhere(
-      (recitator) => recitator.id == recitatorId,
+  Future<void> setDefaultRecitator(
+    int recitatorId, {
+    bool init = false,
+  }) async {
+    final recitator = _recitators.firstWhere(
+      (element) => element.id == recitatorId,
     );
+    currentRecitator.value = recitator;
 
     if (!init) {
-      stop();
+      await stop();
       await _loadNewPlaylist();
-      play();
+      await play();
     }
   }
 
-  Future _loadNewPlaylist() async {
+  Future<void> _loadNewPlaylist() async {
     final recitator = currentRecitator.value;
+    final currentItems = List<MediaItem>.of(playlist);
 
-    final newMediaItems = playlist.map((item) async {
-      final url = await getRecitionUrl(recitator.id, int.parse(item.id));
+    final newItems = await Future.wait(
+      currentItems.map((item) async {
+        final url = await getRecitionUrl(
+          recitator.id,
+          int.parse(item.id),
+        );
 
-      return MediaItem(
+        return MediaItem(
           id: item.id,
           title: item.title,
           album: item.album,
           artist: recitator.name,
           artUri: item.artUri,
+          duration: item.duration,
           extras: {
-            "url": url,
-            "arabicTitle": item.extras?["arabicTitle"] ?? ""
-          });
-    }).toList();
+            'url': url,
+            'arabicTitle': item.extras?['arabicTitle'] ?? '',
+          },
+        );
+      }),
+    );
 
-    await _audioHandler.customAction("removeAll");
-
-    for (var element in newMediaItems) {
-      await _audioHandler.addQueueItem(await element);
-    }
+    await _audioHandler.updateQueue(newItems);
   }
 
-  void setSoundIndex(int index) async {
+  Future<void> setSoundIndex(int index) async {
     currentSoundIndex.value = index;
-    _audioHandler.customAction("setSoundIndex", {"index": index});
+    await _audioHandler.customAction(
+      'setSoundIndex',
+      {'index': index},
+    );
   }
 
-  void setSoundVolume(double volume) {
-    soundVolume.value = volume;
-    _audioHandler.customAction("setSoundVolume", {"volume": volume});
+  Future<void> setSoundVolume(double volume) async {
+    final safeVolume = volume.clamp(0.0, 1.0).toDouble();
+    soundVolume.value = safeVolume;
+    await _audioHandler.customAction(
+      'setSoundVolume',
+      {'volume': safeVolume},
+    );
   }
 
   void _listenToChangesInPlaylist() {
-    _audioHandler.queue.listen((playlist) {
-      if (playlist.isEmpty) {
-        playlistNotifier.value = [];
-        currentSongTitleNotifier.value = '';
-      } else {
-        final newList = playlist.map((item) => item.title).toList();
-        playlistNotifier.value = newList;
-      }
+    _audioHandler.queue.listen((items) {
+      playlistNotifier.value = items.map((item) => item.title).toList();
+      if (items.isEmpty) currentSongTitleNotifier.value = '';
       _updateSkipButtons();
     });
   }
 
   void _listenToPlaybackState() {
-    _audioHandler.playbackState.listen((playbackState) {
-      final isPlaying = playbackState.playing;
-      final processingState = playbackState.processingState;
+    _audioHandler.playbackState.listen((state) {
+      final isPlaying = state.playing;
+      final processingState = state.processingState;
+
       if (processingState == AudioProcessingState.loading ||
           processingState == AudioProcessingState.buffering) {
         playButtonNotifier.value = ButtonState.loading;
@@ -217,7 +240,7 @@ class PageManager {
   }
 
   void _listenToCurrentPosition() {
-    AudioService.position.listen((Duration position) {
+    AudioService.position.listen((position) {
       final oldState = progressNotifier.value;
       progressNotifier.value = ProgressBarState(
         current: position,
@@ -228,75 +251,68 @@ class PageManager {
   }
 
   void _listenToBufferedPosition() {
-    _audioHandler.playbackState.listen((playbackState) {
+    _audioHandler.playbackState.listen((state) {
       final oldState = progressNotifier.value;
       progressNotifier.value = ProgressBarState(
-          current: oldState.current,
-          buffered: playbackState.bufferedPosition,
-          total: oldState.total);
+        current: oldState.current,
+        buffered: state.bufferedPosition,
+        total: oldState.total,
+      );
     });
   }
 
   void _listenToTotalDuration() {
-    _audioHandler.mediaItem.listen((mediaItem) async {
-      final oldState = progressNotifier.value;
-
-      // work around to get surahs duration
-      final tmpPlayer = AudioPlayer();
-      final Duration? duration =
-          await tmpPlayer.setUrl(mediaItem?.extras?["url"]);
-
-      tmpPlayer.dispose();
+    _audioHandler.mediaItem.listen((item) {
       progressNotifier.value = ProgressBarState(
-          current: oldState.current,
-          buffered: oldState.buffered,
-          total: duration ?? Duration(hours: 1));
+        current: Duration.zero,
+        buffered: Duration.zero,
+        total: item?.duration ?? Duration.zero,
+      );
     });
   }
 
   void _listenToChangesInSurah() {
-    _audioHandler.mediaItem.listen((mediaItem) async {
-      if (mediaItem != null &&
-          currentSongTitleNotifier.value != mediaItem.title) {
-        final recentlyPlayed = recentlyPlayedNotifier.value;
-
-        // checks weither mediaItem is already in recently played list
-        if (recentlyPlayed.any(
-          (element) => element.id == int.parse(mediaItem.id),
-        )) {
-          recentlyPlayed.removeWhere(
-            (element) => element.id == int.parse(mediaItem.id),
-          );
-        } else if (recentlyPlayed.length > 4) {
-          recentlyPlayed.removeLast();
+    _audioHandler.mediaItem.listen((item) async {
+      if (item != null && currentSongTitleNotifier.value != item.title) {
+        final recentlyPlayed = List<Surah>.of(recentlyPlayedNotifier.value);
+        recentlyPlayed.removeWhere(
+          (surah) => surah.id == int.parse(item.id),
+        );
+        recentlyPlayed.insert(0, Surah.fromMediaItem(item));
+        if (recentlyPlayed.length > 5) {
+          recentlyPlayed.removeRange(5, recentlyPlayed.length);
         }
-        recentlyPlayed.insert(0, Surah.fromMediaItem(mediaItem));
-        SharedPrefs.setRecentlyPlayed(recentlyPlayed);
-        recentlyPlayedNotifier.value = recentlyPlayed.toList();
+
+        await SharedPrefs.setRecentlyPlayed(recentlyPlayed);
+        recentlyPlayedNotifier.value = recentlyPlayed;
       }
 
-      currentSongTitleNotifier.value = mediaItem?.title ?? '';
+      currentSongTitleNotifier.value = item?.title ?? '';
       _updateSkipButtons();
     });
   }
 
   void _updateSkipButtons() {
-    final mediaItem = _audioHandler.mediaItem.value;
-    final playlist = _audioHandler.queue.value;
-    if (playlist.length < 2 || mediaItem == null) {
+    final item = _audioHandler.mediaItem.value;
+    final items = _audioHandler.queue.value;
+
+    if (items.length < 2 || item == null) {
       isFirstSongNotifier.value = true;
       isLastSongNotifier.value = true;
-    } else {
-      isFirstSongNotifier.value = playlist.first == mediaItem;
-      isLastSongNotifier.value = playlist.last == mediaItem;
+      return;
     }
+
+    final index = items.indexWhere((entry) => entry.id == item.id);
+    isFirstSongNotifier.value = index <= 0;
+    isLastSongNotifier.value = index == items.length - 1;
   }
 
-  // Events: Calls coming from the UI
-  void init() async {
-    _initDefaultRecitator();
-    _initFavorites();
-    _initRecentlyPlayed();
+  Future<void> init() async {
+    await Future.wait([
+      _initDefaultRecitator(),
+      _initFavorites(),
+      _initRecentlyPlayed(),
+    ]);
     _listenToChangesInPlaylist();
     _listenToPlaybackState();
     _listenToCurrentPosition();
@@ -305,165 +321,191 @@ class PageManager {
     _listenToChangesInSurah();
   }
 
-  Future playSurah(Surah surah) async {
-    stop();
-    bool inPlaylist = false;
+  Future<void> playSurah(Surah surah) async {
+    await stop();
+    final index = playlist.indexWhere(
+      (item) => int.tryParse(item.id) == surah.id,
+    );
 
-    // checks if surah is already in playlist
-    for (var mediaItem in playlist) {
-      int.parse(mediaItem.id) == surah.id ? inPlaylist = true : null;
-    }
-
-    if (inPlaylist) {
-      // returns the item(Surah) that already is in the playlist
-      final itemInPlaylist = playlist
-          .firstWhere((mediaItem) => int.parse(mediaItem.id) == surah.id);
-
-      // returns the index of the item in the playlist
-      int indexOfSurah = _audioHandler.queue.value.indexOf(itemInPlaylist);
-      _audioHandler.skipToQueueItem(indexOfSurah);
+    if (index >= 0) {
+      await _audioHandler.skipToQueueItem(index);
     } else {
       await add(surah, placeAtCurrentPosition: true);
-
-      if (playlist.length > 1) {
-        next();
+      final newIndex = playlist.indexWhere(
+        (item) => int.tryParse(item.id) == surah.id,
+      );
+      if (newIndex >= 0) {
+        await _audioHandler.skipToQueueItem(newIndex);
       }
     }
-    play();
+    await play();
   }
 
-  void setQuranVolume(double volume) {
-    _audioHandler.customAction("setVolume", {"volume": volume});
-    quranVolume.value = volume;
+  Future<void> setQuranVolume(double volume) async {
+    final safeVolume = volume.clamp(0.0, 1.0);
+    await _audioHandler.customAction(
+      'setVolume',
+      {'volume': safeVolume},
+    );
+    quranVolume.value = safeVolume;
   }
 
-  void play() {
-    _audioHandler.play();
+  Future<void> play() => _audioHandler.play();
+
+  Future<void> pause() => _audioHandler.pause();
+
+  Future<void> seek(Duration position) => _audioHandler.seek(position);
+
+  Future<void> previous() => _audioHandler.skipToPrevious();
+
+  Future<void> next() => _audioHandler.skipToNext();
+
+  Future<void> repeat() async {
+    final mode = switch (repeatModeNotifier.value) {
+      RepeatModeState.none => RepeatModeState.all,
+      RepeatModeState.all => RepeatModeState.one,
+      RepeatModeState.one => RepeatModeState.none,
+    };
+
+    repeatModeNotifier.value = mode;
+    final audioMode = switch (mode) {
+      RepeatModeState.all => AudioServiceRepeatMode.all,
+      RepeatModeState.one => AudioServiceRepeatMode.one,
+      RepeatModeState.none => AudioServiceRepeatMode.none,
+    };
+    await _audioHandler.setRepeatMode(audioMode);
   }
 
-  void pause() {
-    _audioHandler.pause();
+  Future<void> shuffle() async {
+    final enabled = !isShuffleModeEnabledNotifier.value;
+    await _audioHandler.setShuffleMode(
+      enabled ? AudioServiceShuffleMode.all : AudioServiceShuffleMode.none,
+    );
+    isShuffleModeEnabledNotifier.value = enabled;
   }
 
-  void seek(Duration position) => _audioHandler.seek(position);
-  void previous() => _audioHandler.skipToPrevious();
-  void next() => _audioHandler.skipToNext();
+  Future<bool> add(
+    Surah surah, {
+    bool placeAtCurrentPosition = false,
+    int? index,
+  }) async {
+    final url = await getRecitionUrl(
+      currentRecitator.value.id,
+      surah.id,
+    );
+    final currentItems = _audioHandler.queue.value;
+    final exists = currentItems.any(
+      (item) => int.tryParse(item.id) == surah.id,
+    );
+    if (exists) return true;
 
-  void repeat() {
-    final currentRepeatMode = repeatModeNotifier.value;
-    switch (currentRepeatMode) {
-      case RepeatModeState.none:
-        repeatModeNotifier.value = RepeatModeState.all;
-        _audioHandler.setRepeatMode(AudioServiceRepeatMode.all);
-        break;
-      case RepeatModeState.all:
-        repeatModeNotifier.value = RepeatModeState.one;
-        _audioHandler.setRepeatMode(AudioServiceRepeatMode.one);
-        break;
-      case RepeatModeState.one:
-        repeatModeNotifier.value = RepeatModeState.none;
-        _audioHandler.setRepeatMode(AudioServiceRepeatMode.none);
-        break;
-    }
-  }
-
-  void shuffle() {
-    final enable = !isShuffleModeEnabledNotifier.value;
-    isShuffleModeEnabledNotifier.value = enable;
-    if (enable) {
-      _audioHandler.setShuffleMode(AudioServiceShuffleMode.all);
-    } else {
-      _audioHandler.setShuffleMode(AudioServiceShuffleMode.none);
-    }
-  }
-
-  /// adds new Surah to Playlist
-  /// returns true if the surah was already in the playlist
-  Future<bool> add(Surah surah,
-      {bool placeAtCurrentPosition = false, int? index}) async {
-    final url = await getRecitionUrl(currentRecitator.value.id, surah.id);
-    final playlist = _audioHandler.queue.value;
-    final MediaItem item = MediaItem(
-        id: surah.id.toString().padLeft(3, "0"),
-        album: currentRecitator.value.name,
-        title: surah.title,
-        artUri: Uri.parse(
-            "https://images.unsplash.com/photo-1576764402988-7143f9cca90a?q=80&w=1780&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D"),
-        extras: {"url": url, "arabicTitle": surah.arabicTitle});
-
-    bool inPlaylist = false;
-
-    // checks if surah is already in playlist
-    for (var mediaItem in playlist) {
-      int.parse(mediaItem.id) == surah.id ? inPlaylist = true : null;
-    }
-
-    if (inPlaylist) return true;
+    final item = MediaItem(
+      id: surah.id.toString().padLeft(3, '0'),
+      album: currentRecitator.value.name,
+      title: surah.title,
+      artUri: Uri.parse(
+        'https://images.unsplash.com/photo-1576764402988-7143f9cca90a?q=80&w=1780&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D',
+      ),
+      extras: {
+        'url': url,
+        'arabicTitle': surah.arabicTitle,
+      },
+    );
 
     if (placeAtCurrentPosition) {
-      MediaItem? current = _audioHandler.mediaItem.value;
-
-      // checks if there is already a item playing (in the queue) or not
+      final current = _audioHandler.mediaItem.value;
       if (current == null) {
         await _audioHandler.addQueueItem(item);
       } else {
-        int currentIndex =
-            _audioHandler.queue.value.indexOf(_audioHandler.mediaItem.value!);
-
-        await _audioHandler.insertQueueItem(currentIndex + 1, item);
+        final currentIndex = currentItems.indexWhere(
+          (entry) => entry.id == current.id,
+        );
+        await _audioHandler.insertQueueItem(
+          currentIndex < 0 ? currentItems.length : currentIndex + 1,
+          item,
+        );
       }
-    } else if (index == null || index < 0) {
+    } else if (index == null || index < 0 || index >= currentItems.length) {
       await _audioHandler.addQueueItem(item);
     } else {
       await _audioHandler.insertQueueItem(index, item);
     }
+
     return false;
   }
 
-  /// Function to add chosen surahs (from choose mode) to playlist
-  Future addChosenSurahs() async {
-    for (final surah in choosedSurahs.value) {
-      add(surah);
+  Future<void> addChosenSurahs() async {
+    for (final surah in List<Surah>.of(choosedSurahs.value)) {
+      await add(surah);
     }
   }
 
   Future<void> remove(Surah surah) async {
-    final playlist = _audioHandler.queue.value;
-
-    final itemInPlaylist =
-        playlist.firstWhere((mediaItem) => int.parse(mediaItem.id) == surah.id);
-
-    // returns the index of the item in the playlist
-    int indexOfSurah = playlist.indexOf(itemInPlaylist);
-
-    await _audioHandler.removeQueueItemAt(indexOfSurah);
-  }
-
-  /// Method to clear playlist
-  Future removeAll() async {
-    await _audioHandler.customAction("clear");
-    currentSongTitleNotifier.value = "";
-    playlistNotifier.value = [];
-  }
-
-  Future move(int oldIndex, int newIndex) async {
-    if (oldIndex < newIndex) {
-      newIndex--;
+    final index = _audioHandler.queue.value.indexWhere(
+      (item) => int.tryParse(item.id) == surah.id,
+    );
+    if (index >= 0) {
+      await _audioHandler.removeQueueItemAt(index);
     }
-    await _audioHandler
-        .customAction("move", {"oldIndex": oldIndex, "newIndex": newIndex});
   }
 
-  void dispose() {
-    _audioHandler.customAction("dispose");
+  Future<void> removeAll() async {
+    await _audioHandler.customAction('clear');
+    currentSongTitleNotifier.value = '';
+    playlistNotifier.value = [];
+    progressNotifier.value = ProgressBarState(
+      current: Duration.zero,
+      buffered: Duration.zero,
+      total: Duration.zero,
+    );
   }
 
-  void stop() {
-    _audioHandler.stop();
+  Future<void> move(int oldIndex, int newIndex) async {
+    final length = playlist.length;
+    if (oldIndex < 0 || oldIndex >= length ||
+        newIndex < 0 || newIndex >= length || oldIndex == newIndex) {
+      return;
+    }
+
+    final adjustedIndex = oldIndex < newIndex ? newIndex - 1 : newIndex;
+    await _audioHandler.customAction(
+      'move',
+      {'oldIndex': oldIndex, 'newIndex': adjustedIndex},
+    );
   }
 
-  // GETTERS
+  Future<void> dispose() async {
+    _timer?.cancel();
+    _timer = null;
+    await _audioHandler.customAction('dispose');
+    for (final notifier in [
+      currentSongTitleNotifier,
+      playlistNotifier,
+      isFirstSongNotifier,
+      isLastSongNotifier,
+      isShuffleModeEnabledNotifier,
+      currentRecitator,
+      currentSoundIndex,
+      quranVolume,
+      soundVolume,
+      favoritesNotifier,
+      recentlyPlayedNotifier,
+      isChooseMode,
+      choosedSurahs,
+      sleepTimer,
+    ]) {
+      notifier.dispose();
+    }
+    progressNotifier.dispose();
+    playButtonNotifier.dispose();
+    repeatModeNotifier.dispose();
+  }
+
+  Future<void> stop() async {
+    await _audioHandler.stop();
+  }
 
   List<Surah> get surahs => _surahs;
+
   List<Recitator> get recitators => _recitators;
 }
