@@ -70,9 +70,15 @@ class _SurahsPageState extends State<SurahsPage> {
               ),
 
               SliverToBoxAdapter(
-                child: Text(
-                  " All Surahs",
-                  style: GoogleFonts.bodoniModa(fontSize: 25),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  child: Text(
+                    "Explore the Quran",
+                    style: GoogleFonts.dmSerifDisplay(
+                      fontSize: 25,
+                      color: Theme.of(context).colorScheme.inversePrimary,
+                    ),
+                  ),
                 ),
               ),
               const SliverToBoxAdapter(child: SizedBox(height: 10)),
@@ -127,8 +133,16 @@ class _SurahsPageState extends State<SurahsPage> {
 
   // Widget for GridView of all Surahs
   Widget allSurahsGrid() => SliverGrid.builder(
-        gridDelegate:
-            const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: MediaQuery.sizeOf(context).width >= 1100
+              ? 6
+              : MediaQuery.sizeOf(context).width >= 700
+                  ? 4
+                  : 3,
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 6,
+          childAspectRatio: .92,
+        ),
 
         //crossAxisCount: 3,
         itemCount: widget.surahs.length,
@@ -313,7 +327,7 @@ class _SurahsPageState extends State<SurahsPage> {
               const SizedBox(height: 25),
               Text(
                 "Continue listening",
-                style: GoogleFonts.dmSerifDisplay(fontSize: 23, color: Theme.of(context).colorScheme.inversePrimary),
+                style: GoogleFonts.dmSerifDisplay(fontSize: 22, color: Theme.of(context).colorScheme.inversePrimary),
               ),
               const SizedBox(height: 10),
               SizedBox(height: 120, child: recentlyPlayedList()),
