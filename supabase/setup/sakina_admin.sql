@@ -53,48 +53,60 @@ alter table public.sakina_audio_tracks enable row level security;
 alter table public.sakina_settings enable row level security;
 alter table public.sakina_admin_audit enable row level security;
 
--- Public app reads only published catalogue entries.
+-- Public app reads published catalogue entries. Admins can also read drafts.
 drop policy if exists "Public reads active reciters" on public.sakina_reciters;
 create policy "Public reads active reciters" on public.sakina_reciters
-for select to anon, authenticated using (is_active = true);
-
-drop policy if exists "Admins manage reciters" on public.sakina_reciters;
-create policy "Admins manage reciters" on public.sakina_reciters
-for all to authenticated
-using ((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin')
-with check ((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+for select to anon using (is_active = true);
+create policy "Authenticated reads reciters" on public.sakina_reciters
+for select to authenticated
+using (is_active = true or ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
+create policy "Admins insert reciters" on public.sakina_reciters
+for insert to authenticated with check (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
+create policy "Admins update reciters" on public.sakina_reciters
+for update to authenticated
+using (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin')
+with check (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
+create policy "Admins delete reciters" on public.sakina_reciters
+for delete to authenticated using (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
 
 drop policy if exists "Public reads active tracks" on public.sakina_audio_tracks;
 create policy "Public reads active tracks" on public.sakina_audio_tracks
-for select to anon, authenticated using (is_active = true);
-
-drop policy if exists "Admins manage tracks" on public.sakina_audio_tracks;
-create policy "Admins manage tracks" on public.sakina_audio_tracks
-for all to authenticated
-using ((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin')
-with check ((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+for select to anon using (is_active = true);
+create policy "Authenticated reads tracks" on public.sakina_audio_tracks
+for select to authenticated
+using (is_active = true or ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
+create policy "Admins insert tracks" on public.sakina_audio_tracks
+for insert to authenticated with check (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
+create policy "Admins update tracks" on public.sakina_audio_tracks
+for update to authenticated
+using (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin')
+with check (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
+create policy "Admins delete tracks" on public.sakina_audio_tracks
+for delete to authenticated using (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
 
 drop policy if exists "Public reads public settings" on public.sakina_settings;
 create policy "Public reads public settings" on public.sakina_settings
-for select to anon, authenticated using (is_public = true);
+for select to anon using (is_public = true);
+create policy "Authenticated reads settings" on public.sakina_settings
+for select to authenticated
+using (is_public = true or ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
+create policy "Admins insert settings" on public.sakina_settings
+for insert to authenticated with check (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
+create policy "Admins update settings" on public.sakina_settings
+for update to authenticated
+using (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin')
+with check (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
+create policy "Admins delete settings" on public.sakina_settings
+for delete to authenticated using (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
 
-drop policy if exists "Admins manage settings" on public.sakina_settings;
-create policy "Admins manage settings" on public.sakina_settings
-for all to authenticated
-using ((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin')
-with check ((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
-
-drop policy if exists "Admins read audit log" on public.sakina_admin_audit;
 create policy "Admins read audit log" on public.sakina_admin_audit
 for select to authenticated
-using ((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
-
-drop policy if exists "Admins insert audit log" on public.sakina_admin_audit;
+using (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
 create policy "Admins insert audit log" on public.sakina_admin_audit
 for insert to authenticated
 with check (
   actor = (select auth.uid())
-  and (select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'
+  and ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin'
 );
 
 grant select on public.sakina_reciters, public.sakina_audio_tracks, public.sakina_settings to anon, authenticated;
@@ -109,22 +121,19 @@ on conflict (id) do update set public = true, file_size_limit = excluded.file_si
 drop policy if exists "Public can play SAKINA audio" on storage.objects;
 create policy "Public can play SAKINA audio" on storage.objects
 for select to anon, authenticated using (bucket_id = 'sakina-media');
-
 drop policy if exists "Admins upload SAKINA audio" on storage.objects;
 create policy "Admins upload SAKINA audio" on storage.objects
 for insert to authenticated
-with check (bucket_id = 'sakina-media' and (select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
-
+with check (bucket_id = 'sakina-media' and ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
 drop policy if exists "Admins update SAKINA audio" on storage.objects;
 create policy "Admins update SAKINA audio" on storage.objects
 for update to authenticated
-using (bucket_id = 'sakina-media' and (select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin')
-with check (bucket_id = 'sakina-media' and (select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
-
+using (bucket_id = 'sakina-media' and ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin')
+with check (bucket_id = 'sakina-media' and ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
 drop policy if exists "Admins delete SAKINA audio" on storage.objects;
 create policy "Admins delete SAKINA audio" on storage.objects
 for delete to authenticated
-using (bucket_id = 'sakina-media' and (select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+using (bucket_id = 'sakina-media' and ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
 
 -- After creating your first Auth user, promote that exact email in SQL Editor:
 -- update auth.users
