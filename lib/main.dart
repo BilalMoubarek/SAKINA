@@ -72,6 +72,8 @@ class _HomePageState extends State<HomePage> {
   Map<String, dynamic>? prayerTimes;
   bool prayerLoading = true, adhkarLoading = true;
   List<Map<String,dynamic>> adhkar = [];
+  String tagline = 'رفيقك مع القرآن', welcomeMessage = 'اجعل للقرآن نصيباً من يومك';
+  String prayerCity = 'Casablanca', prayerCountry = 'Morocco';
   final Map<int,int> dhikrRemaining = {};
 
   @override
@@ -81,6 +83,7 @@ class _HomePageState extends State<HomePage> {
     loadReciters();
     loadPrayerTimes();
     loadAdhkar();
+    loadPublicSettings();
     audio.playerStateStream.listen((s) { if (mounted) setState(() => playing = s.playing); });
     audio.positionStream.listen((v) { if (mounted) setState(() => position = v); });
     audio.durationStream.listen((v) { if (mounted) setState(() => duration = v ?? Duration.zero); });
@@ -125,9 +128,26 @@ class _HomePageState extends State<HomePage> {
     if (mounted) setState(() => recitersLoading = false);
   }
 
+  Future<void> loadPublicSettings() async {
+    final prefs=await SharedPreferences.getInstance();
+    final oldLocation='$prayerCity|$prayerCountry';
+    try {
+      final uri=Uri.parse('$supabaseUrl/rest/v1/sakina_settings?select=key,value&is_public=eq.true&key=in.(tagline,welcome_message,prayer_city,prayer_country)');
+      final response=await http.get(uri,headers:{'apikey':supabasePublicKey,'Accept':'application/json'}).timeout(const Duration(seconds:10));
+      if(response.statusCode!=200) throw Exception();
+      final rows=(jsonDecode(response.body) as List).cast<Map<String,dynamic>>();
+      if(mounted)setState((){for(final row in rows){final value=row['value']?.toString()??'';switch(row['key']){case 'tagline':if(value.isNotEmpty)tagline=value;break;case 'welcome_message':if(value.isNotEmpty)welcomeMessage=value;break;case 'prayer_city':if(value.isNotEmpty)prayerCity=value;break;case 'prayer_country':if(value.isNotEmpty)prayerCountry=value;break;}}});
+      await prefs.setString('sakina_public_settings_cache',jsonEncode(rows));
+      if(oldLocation!='$prayerCity|$prayerCountry') await loadPrayerTimes();
+    } catch (_) {
+      final cached=prefs.getString('sakina_public_settings_cache');
+      if(cached!=null){try{final rows=(jsonDecode(cached) as List).cast<Map<String,dynamic>>();if(mounted)setState((){for(final row in rows){final value=row['value']?.toString()??'';switch(row['key']){case 'tagline':tagline=value;break;case 'welcome_message':welcomeMessage=value;break;case 'prayer_city':prayerCity=value;break;case 'prayer_country':prayerCountry=value;break;}}});}catch(_){}}
+    }
+  }
+
   Future<void> loadPrayerTimes() async {
     try {
-      final uri = Uri.parse('https://api.aladhan.com/v1/timingsByCity?city=Casablanca&country=Morocco&method=2');
+      final uri = Uri.https('api.aladhan.com','/v1/timingsByCity',{'city':prayerCity,'country':prayerCountry,'method':'2'});
       final response = await http.get(uri).timeout(const Duration(seconds: 12));
       if (response.statusCode != 200) throw Exception();
       final json = jsonDecode(response.body) as Map<String, dynamic>;
@@ -223,7 +243,7 @@ class _HomePageState extends State<HomePage> {
       const SizedBox(width: 12),
       const Column(crossAxisAlignment: CrossAxisAlignment.start,children: [
         Text('SAKINA',style: TextStyle(fontWeight: FontWeight.w900,fontSize: 18,letterSpacing: 2.5)),
-        Text('سَكِينَة · رفيقك مع القرآن',style: TextStyle(fontSize: 11,color: gold,fontWeight: FontWeight.w700)),
+        Text('سَكِينَة · $tagline',style: TextStyle(fontSize: 11,color: gold,fontWeight: FontWeight.w700)),
       ]),
       const Spacer(),
       IconButton(onPressed: () => setState(() => tab = 2),icon: const Icon(Icons.tune_rounded)),
@@ -266,7 +286,7 @@ class _HomePageState extends State<HomePage> {
         Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           const Text('السَّلَامُ عَلَيْكَ',style:TextStyle(color:Color(0xFFE8D4AD),fontWeight:FontWeight.w700)),
           const SizedBox(height:8),const Text('لحظاتٌ من السكينة',style:TextStyle(color:Colors.white,fontSize:24,fontWeight:FontWeight.w800)),
-          const SizedBox(height:5),Text('اجعل للقرآن نصيباً من يومك',style:TextStyle(color:Colors.white.withOpacity(.8))),
+          const SizedBox(height:5),Text(welcomeMessage,style:TextStyle(color:Colors.white.withOpacity(.8))),
           const SizedBox(height:16),
           OutlinedButton.icon(onPressed:()=>play(last ?? (surahs.isNotEmpty ? surahs.first : const Surah(1,'Al-Fatihah','الفاتحة',7,'makkah'))),
             icon:const Icon(Icons.play_arrow_rounded),label:Text(last == null ? 'ابدأ الاستماع' : 'متابعة سورة ${last.arabic}'),
@@ -344,10 +364,10 @@ class _HomePageState extends State<HomePage> {
 
   Widget prayerPage() => ListView(padding:const EdgeInsets.all(20),children:[
     const Text('الصلاة والقبلة',style:TextStyle(fontSize:25,fontWeight:FontWeight.w900)),
-    const SizedBox(height:6),Text('مواقيت الصلاة · الدار البيضاء',style:TextStyle(color:Theme.of(context).hintColor)),
+    const SizedBox(height:6),Text('مواقيت الصلاة · $prayerCity',style:TextStyle(color:Theme.of(context).hintColor)),
     const SizedBox(height:18),
     Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:forest,borderRadius:BorderRadius.circular(22)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Text('الدار البيضاء، المغرب',style:TextStyle(color:Color(0xFFE8D4AD),fontWeight:FontWeight.w700)),
+      Text('$prayerCity، $prayerCountry',style:TextStyle(color:Color(0xFFE8D4AD),fontWeight:FontWeight.w700)),
       SizedBox(height:12),Text('﴿ إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَّوْقُوتًا ﴾',textDirection:TextDirection.rtl,style:TextStyle(color:Colors.white,fontSize:18,height:1.8))
     ])),
     const SizedBox(height:12),
