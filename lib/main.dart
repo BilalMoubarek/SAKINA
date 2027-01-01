@@ -1,292 +1,313 @@
-import 'package:feedback/feedback.dart';
+import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:google_nav_bar/google_nav_bar.dart';
-import 'package:in_app_review/in_app_review.dart';
+import 'package:http/http.dart' as http;
+import 'package:just_audio/just_audio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:provider/provider.dart';
-import 'package:quran_fi/helper_functions.dart';
-
-import 'package:quran_fi/models/surah.dart';
-import 'package:quran_fi/page_manager.dart';
-import 'package:quran_fi/pages/settings_page.dart';
-import 'package:quran_fi/pages/surahs_page.dart';
-import 'package:quran_fi/services/in_app_tour_target.dart';
-import 'package:quran_fi/services/service_locator.dart';
-import 'package:quran_fi/services/shared_prefs.dart';
-import 'package:quran_fi/themes/theme_provider.dart';
-import 'package:tutorial_coach_mark/tutorial_coach_mark.dart';
+const forest = Color(0xFF17483B);
+const leaf = Color(0xFF2E6B55);
+const gold = Color(0xFFC8A66A);
+const paper = Color(0xFFF7F6F0);
+const api = 'https://api.quran.com/api/v4';
 
 Future<void> main() async {
-  await setupServiceLocator();
-  runApp(MultiProvider(
-    providers: [
-      ChangeNotifierProvider(create: (_) => ThemeProvider()),
-    ],
-    child: const BetterFeedback(child: MyApp()),
-  ));
-
-  // Set preferred orientations for the app
-  SystemChrome.setPreferredOrientations(
-      [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const SakinaApp());
 }
 
-class MyApp extends StatefulWidget {
-  const MyApp({super.key});
-
+class SakinaApp extends StatefulWidget {
+  const SakinaApp({super.key});
   @override
-  State<MyApp> createState() => _MyAppState();
+  State<SakinaApp> createState() => _SakinaAppState();
 }
 
-class _MyAppState extends State<MyApp> {
+class _SakinaAppState extends State<SakinaApp> {
+  bool dark = false;
   @override
-  void initState() {
-    super.initState();
-    getIt<PageManager>().init();
-  }
-
-  // This widget is the root of your application.
-  @override
-  Widget build(BuildContext context) {
-    Provider.of<ThemeProvider>(context).init();
-
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: Provider.of<ThemeProvider>(context).themeData,
-      home: const MyHomePage(),
-    );
-  }
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'SAKINA',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      useMaterial3: true,
+      colorScheme: ColorScheme.fromSeed(seedColor: leaf, brightness: dark ? Brightness.dark : Brightness.light),
+      scaffoldBackgroundColor: dark ? const Color(0xFF111C18) : paper,
+      appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, elevation: 0),
+    ),
+    home: HomePage(dark: dark, onDark: (v) => setState(() => dark = v)),
+  );
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key});
-
-  @override
-  State<MyHomePage> createState() => _MyHomePageState();
+class Surah {
+  final int id, verses;
+  final String name, arabic, place;
+  const Surah(this.id, this.name, this.arabic, this.verses, this.place);
+  factory Surah.fromJson(Map<String, dynamic> j) => Surah(
+    j['id'] as int, j['name_simple'] as String? ?? '', j['name_arabic'] as String? ?? '',
+    j['verses_count'] as int? ?? 0, j['revelation_place'] as String? ?? 'makkah');
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  final pageManager = getIt<PageManager>();
-  late List<Surah> surahs;
-  late List<Surah> filteredSurahs;
-  int pageIndex = 1;
-  bool isListView = false;
-  bool isChooseMode = false;
-  final List<Surah> choosedSurahs = [];
-  final InAppReview _inAppReview = InAppReview.instance;
+class HomePage extends StatefulWidget {
+  final bool dark;
+  final ValueChanged<bool> onDark;
+  const HomePage({super.key, required this.dark, required this.onDark});
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
 
-  void showInAppReview() async {
-    if (await _inAppReview.isAvailable()) _inAppReview.requestReview();
-  }
-
-  final surahPageKey = GlobalKey();
-  final searchIconKey = GlobalKey();
-  final changeViewKey = GlobalKey();
-
-  late TutorialCoachMark tutorialCoachMark;
-  void _initAddSiteInAppTour() {
-    tutorialCoachMark = TutorialCoachMark(
-      targets: surahsTargetsPage(
-          surahIconKey: surahPageKey,
-          changeViewKey: changeViewKey,
-          searchIconKey: searchIconKey),
-      colorShadow: Colors.purple.shade900,
-      paddingFocus: 10,
-      hideSkip: true,
-      opacityShadow: 0.8,
-      onFinish: () => SharedPrefs.setIsFirstTime(false),
-    );
-  }
-
-  void _showInAppTour() {
-    Future.delayed(const Duration(seconds: 1), () {
-      tutorialCoachMark.show(context: context);
-    });
-  }
+class _HomePageState extends State<HomePage> {
+  final audio = AudioPlayer();
+  final search = TextEditingController();
+  final reciters = const [(7,'مشاري العفاسي'),(3,'عبدالرحمن السديس'),(6,'محمود خليل الحصري'),(4,'أبو بكر الشاطري'),(92,'ياسر الدوسري'),(2,'عبدالباسط عبدالصمد'),(9,'محمد صديق المنشاوي')];
+  List<Surah> surahs = [];
+  Set<int> saved = {};
+  int tab = 0, reciterId = 7;
+  String reciter = 'مشاري العفاسي', query = '';
+  Surah? current;
+  bool loading = true, playing = false;
+  String? error;
+  int? lastId;
+  Map<String, dynamic>? prayerTimes;
+  bool prayerLoading = true;
 
   @override
   void initState() {
     super.initState();
-    surahs = pageManager.surahs;
-    filteredSurahs = surahs;
-    SharedPrefs.getIsFirstTime().then(
-      (isFirstTime) {
-        if (isFirstTime) {
-          _initAddSiteInAppTour();
-          _showInAppTour();
-        }
-      },
-    );
-    SharedPrefs.getAppOpenedCount().then(
-      (count) {
-        int feedbackAfterThisNumber = 6;
-        SharedPrefs.setAppOpenedCount((count + 1) % feedbackAfterThisNumber);
-        if (count == feedbackAfterThisNumber) {
-          showInAppReview();
-        }
-      },
-    );
+    load();
+    loadPrayerTimes();
+    audio.playerStateStream.listen((s) { if (mounted) setState(() => playing = s.playing); });
   }
 
-  bool handlePop(bool isChooseMode) {
-    if (isChooseMode) {
-      pageManager.switchChooseMode();
+  Future<void> load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      saved = (prefs.getStringList('sakina_saved') ?? []).map(int.parse).toSet();
+      lastId = prefs.getInt('sakina_last');
+      final r = await http.get(Uri.parse('$api/chapters'));
+      if (r.statusCode != 200) throw Exception();
+      final data = jsonDecode(r.body) as Map<String,dynamic>;
+      if (!mounted) return;
+      setState(() { surahs = (data['chapters'] as List).map((e) => Surah.fromJson(e)).toList(); loading = false; });
+    } catch (_) {
+      if (mounted) setState(() { loading = false; error = 'تعذر تحميل السور. تحقق من اتصال الإنترنت.'; });
     }
-    return false;
   }
 
-  bool _isSearching = false;
-  final TextEditingController _searchController = TextEditingController();
+  Future<void> loadPrayerTimes() async {
+    try {
+      final uri = Uri.parse('https://api.aladhan.com/v1/timingsByCity?city=Casablanca&country=Morocco&method=2');
+      final response = await http.get(uri);
+      if (response.statusCode != 200) throw Exception();
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (mounted) setState(() {
+        prayerTimes = json['data']['timings'] as Map<String, dynamic>;
+        prayerLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => prayerLoading = false);
+    }
+  }
+
+  List<Surah> get filtered {
+    final base = tab == 1 ? surahs.where((s) => saved.contains(s.id)).toList() : surahs;
+    final q = query.trim().toLowerCase();
+    return q.isEmpty ? base : base.where((s) => s.name.toLowerCase().contains(q) || s.arabic.contains(q) || '${s.id}' == q).toList();
+  }
+
+  Future<void> toggleSaved(Surah s) async {
+    setState(() { if (!saved.add(s.id)) saved.remove(s.id); });
+    final p = await SharedPreferences.getInstance();
+    await p.setStringList('sakina_saved', saved.map((e) => '$e').toList());
+  }
+
+  Future<void> play(Surah s) async {
+    setState(() => current = s);
+    final p = await SharedPreferences.getInstance();
+    await p.setInt('sakina_last', s.id);
+    lastId = s.id;
+    try {
+      String url;
+      if (reciterId == 92) {
+        url = 'https://server11.mp3quran.net/yasser/${s.id.toString().padLeft(3, "0")}.mp3';
+      } else {
+        final r = await http.get(Uri.parse('$api/chapter_recitations/$reciterId/${s.id}'));
+        if (r.statusCode != 200) throw Exception();
+        url = (jsonDecode(r.body) as Map<String,dynamic>)['audio_file']['audio_url'] as String;
+      }
+      await audio.setUrl(url);
+      await audio.play();
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر تشغيل التلاوة. جرّب قارئاً آخر.')));
+    }
+  }
 
   @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder(
-        valueListenable: pageManager.isChooseMode,
-        builder: (_, isChooseMode, __) => PopScope(
-              canPop: false,
-              onPopInvokedWithResult: (didPop, result) =>
-                  handlePop(isChooseMode),
-              child: Scaffold(
-                  backgroundColor: Theme.of(context).colorScheme.surface,
-                  bottomNavigationBar: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 5, 20, 15),
-                    child: GNav(
-                        selectedIndex: pageIndex,
-                        padding: const EdgeInsets.all(16),
-                        tabBackgroundColor:
-                            Theme.of(context).colorScheme.secondary,
-                        onTabChange: (value) {
-                          setState(() {
-                            pageIndex = value;
+  void dispose() { search.dispose(); audio.dispose(); super.dispose(); }
 
-                            if (value == 0) {
-                              filteredSurahs =
-                                  pageManager.favoritesNotifier.value;
-                              filteredSurahs.sort(
-                                (a, b) => a.id.compareTo(b.id),
-                              );
-                            } else if (value == 1) {
-                              filteredSurahs = surahs;
-                            }
-                          });
-                        },
-                        gap: 8,
-                        tabs: const [
-                          GButton(
-                              icon: Icons.favorite_border, text: "Favorites"),
-                          GButton(icon: Icons.home, text: "Home"),
-                          GButton(icon: Icons.settings, text: "Settings"),
-                        ]),
-                  ),
-                  appBar: pageIndex == 2
-                      ? AppBar(
-                          title: const Text("SAKINA  ·  SETTINGS", style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: 1.1, fontSize: 15)),
-                        )
-                      : isChooseMode
-                          ? chooseModeAppBar()
-                          : defaultAppBar(),
-                  body: pageIndex == 2
-                      ? const SettingsPage()
-                      : SurahsPage(
-                          surahIconKey: surahPageKey,
-                          surahs: filteredSurahs,
-                          isFavoritesPage: (pageIndex == 0),
-                          isListView: isListView,
-                        )),
-            ));
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(child: Column(children: [
+      header(),
+      Expanded(child: tab == 2 ? settingsPage() : tab == 3 ? adhkarPage() : tab == 4 ? prayerPage() : library()),
+      if (current != null) miniPlayer(),
+      navigation(),
+    ])),
+  );
+
+  Widget header() => Padding(
+    padding: const EdgeInsets.fromLTRB(21, 16, 21, 10),
+    child: Row(children: [
+      Container(width: 43,height: 43,decoration: BoxDecoration(color: forest,borderRadius: BorderRadius.circular(15)),child: const Icon(Icons.spa_rounded,color: Colors.white)),
+      const SizedBox(width: 12),
+      const Column(crossAxisAlignment: CrossAxisAlignment.start,children: [
+        Text('SAKINA',style: TextStyle(fontWeight: FontWeight.w900,fontSize: 18,letterSpacing: 2.5)),
+        Text('سَكِينَة · رفيقك مع القرآن',style: TextStyle(fontSize: 11,color: gold,fontWeight: FontWeight.w700)),
+      ]),
+      const Spacer(),
+      IconButton(onPressed: () => setState(() => tab = 2),icon: const Icon(Icons.tune_rounded)),
+    ]),
+  );
+
+  Widget library() => CustomScrollView(slivers: [
+    if (tab == 0) SliverToBoxAdapter(child: hero()),
+    SliverToBoxAdapter(child: Padding(
+      padding: const EdgeInsets.fromLTRB(19,17,19,12),
+      child: TextField(controller: search,onChanged: (v) => setState(() => query = v),
+        decoration: InputDecoration(hintText: 'ابحث عن سورة أو رقمها...',prefixIcon: const Icon(Icons.search_rounded),filled: true,
+          fillColor: Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(.55),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(17),borderSide: BorderSide.none))),
+    )),
+    SliverToBoxAdapter(child: Padding(
+      padding: const EdgeInsets.fromLTRB(22,4,22,12),
+      child: Row(children: [Text(tab == 1 ? 'السور المحفوظة' : 'سور القرآن الكريم',style: const TextStyle(fontSize:18,fontWeight:FontWeight.w800)),
+        const Spacer(),Text('${filtered.length} سورة',style: TextStyle(color:Theme.of(context).hintColor,fontSize:12))]),
+    )),
+    if (loading) const SliverFillRemaining(child: Center(child:CircularProgressIndicator()))
+    else if (error != null) SliverFillRemaining(child: Center(child:Column(mainAxisSize:MainAxisSize.min,children:[
+      const Icon(Icons.wifi_off_rounded,size:42),const SizedBox(height:12),Text(error!),
+      const SizedBox(height:12),FilledButton(onPressed:(){setState(()=>loading=true);load();},child:const Text('إعادة المحاولة'))
+    ])))
+    else if (filtered.isEmpty) const SliverFillRemaining(child:Center(child:Text('لا توجد نتائج هنا بعد')))
+    else SliverPadding(padding:const EdgeInsets.fromLTRB(17,0,17,20),sliver:SliverList.separated(
+      itemCount:filtered.length,separatorBuilder:(_,__)=>const SizedBox(height:8),
+      itemBuilder:(context,i)=>surahTile(filtered[i]))),
+  ]);
+
+  Widget hero() {
+    final matches = surahs.where((s)=>s.id==lastId);
+    final Surah? last = matches.isEmpty ? null : matches.first;
+    return Padding(padding:const EdgeInsets.fromLTRB(19,10,19,3),child:Container(
+      width:double.infinity,padding:const EdgeInsets.all(23),
+      decoration:BoxDecoration(gradient:const LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[Color(0xFF153D33),Color(0xFF2E6B55),Color(0xFF477E62)]),borderRadius:BorderRadius.circular(26)),
+      child:Stack(children:[
+        Positioned(left:-8,top:-24,child:Icon(Icons.auto_awesome,size:125,color:Colors.white.withOpacity(.07))),
+        Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Text('السَّلَامُ عَلَيْكَ',style:TextStyle(color:Color(0xFFE8D4AD),fontWeight:FontWeight.w700)),
+          const SizedBox(height:8),const Text('لحظاتٌ من السكينة',style:TextStyle(color:Colors.white,fontSize:24,fontWeight:FontWeight.w800)),
+          const SizedBox(height:5),Text('اجعل للقرآن نصيباً من يومك',style:TextStyle(color:Colors.white.withOpacity(.8))),
+          const SizedBox(height:16),
+          OutlinedButton.icon(onPressed:()=>play(last ?? (surahs.isNotEmpty ? surahs.first : const Surah(1,'Al-Fatihah','الفاتحة',7,'makkah'))),
+            icon:const Icon(Icons.play_arrow_rounded),label:Text(last == null ? 'ابدأ الاستماع' : 'متابعة سورة ${last.arabic}'),
+            style:OutlinedButton.styleFrom(foregroundColor:Colors.white,side:BorderSide(color:Colors.white.withOpacity(.45)))),
+        ]),
+      ]),
+    ));
   }
 
-  PreferredSizeWidget? chooseModeAppBar() => AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: pageManager.switchChooseMode,
-        ),
-        actions: [
-          IconButton(
-              onPressed: () {
-                final chosenSurahsCount =
-                    pageManager.choosedSurahs.value.length;
-                pageManager.addChosenSurahs();
-                pageManager.switchChooseMode();
-                showSnackBar(
-                    context, "Added $chosenSurahsCount Surahs to Playlist");
-              },
-              icon: const Icon(Icons.playlist_add)),
-          IconButton(
-              onPressed: () {
-                pageManager.addChosenSurahsToFavorites();
-                pageManager.switchChooseMode();
-              },
-              icon: const Icon(Icons.favorite_border)),
-        ],
-      );
+  Widget surahTile(Surah s) => Material(
+    color:Theme.of(context).colorScheme.surfaceContainerLow,borderRadius:BorderRadius.circular(17),
+    child:InkWell(borderRadius:BorderRadius.circular(17),onTap:()=>play(s),child:Padding(
+      padding:const EdgeInsets.symmetric(horizontal:13,vertical:11),
+      child:Row(children:[
+        Container(width:41,height:41,decoration:BoxDecoration(color:const Color(0xFFE6EEE7),borderRadius:BorderRadius.circular(13)),
+          child:Center(child:Text('${s.id}',style:const TextStyle(color:forest,fontWeight:FontWeight.w800)))),
+        const SizedBox(width:12),
+        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(s.name,style:const TextStyle(fontWeight:FontWeight.w800)),
+          const SizedBox(height:3),Text('${s.verses} آية · ${s.place=='makkah'?'مكية':'مدنية'}',style:TextStyle(fontSize:11,color:Theme.of(context).hintColor)),
+        ])),
+        Text(s.arabic,textDirection:TextDirection.rtl,style:const TextStyle(fontSize:19,color:forest,fontWeight:FontWeight.w700)),
+        IconButton(onPressed:()=>toggleSaved(s),icon:Icon(saved.contains(s.id)?Icons.bookmark_rounded:Icons.bookmark_border_rounded,color:saved.contains(s.id)?gold:Theme.of(context).hintColor)),
+      ]),
+    )),
+  );
 
-  AppBar defaultAppBar() => AppBar(
-        title: _isSearching
-            ? TextField(
-                controller: _searchController,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  hintText: 'Search...',
-                  border: InputBorder.none,
-                ),
-                onChanged: (query) {
-                  final favorites = pageManager.favoritesNotifier.value;
-                  favorites.sort((a, b) => a.id.compareTo(b.id));
+  Widget miniPlayer() => Container(margin:const EdgeInsets.fromLTRB(13,3,13,7),padding:const EdgeInsets.symmetric(horizontal:12,vertical:8),
+    decoration:BoxDecoration(color:forest,borderRadius:BorderRadius.circular(17)),child:Row(children:[
+      const Icon(Icons.graphic_eq_rounded,color:Color(0xFFE8D4AD),size:27),const SizedBox(width:10),
+      Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(current!.arabic,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w800)),
+        Text(reciter,style:TextStyle(color:Colors.white.withOpacity(.7),fontSize:11)),
+      ])),
+      IconButton(onPressed:()=>audio.seek(Duration.zero),icon:const Icon(Icons.replay_rounded,color:Colors.white)),
+      IconButton(onPressed:()=>playing?audio.pause():audio.play(),icon:Icon(playing?Icons.pause_circle_filled:Icons.play_circle_fill,color:Colors.white,size:33)),
+    ]));
 
-                  // Handle search query here
-                  setState(() {
-                    // checks if the user is on favorites or home page
-                    final listToSearchIn = pageIndex == 0 ? favorites : surahs;
-                    if (query != "") {
-                      filteredSurahs = listToSearchIn
-                          .where((element) => element.title
-                              .toLowerCase()
-                              .contains(query.toLowerCase()))
-                          .toList();
-                    } else {
-                      filteredSurahs = pageIndex == 0 ? favorites : surahs;
-                    }
-                  });
-                },
-              )
-            : (pageIndex == 0
-                ? const Text("SAVED", style: TextStyle(fontWeight: FontWeight.w700, letterSpacing: 1.5, fontSize: 14))
-                : Row(mainAxisSize: MainAxisSize.min, children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.secondary,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(Icons.spa_rounded, color: Theme.of(context).colorScheme.primary, size: 21),
-                    ),
-                    const SizedBox(width: 10),
-                    const Text("SAKINA", style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 2.2, fontSize: 17)),
-                  ])),
-        actions: [
-          // S E A R C H    I C O N
-          IconButton(
-              key: searchIconKey,
-              onPressed: () {
-                setState(() {
-                  _isSearching = !_isSearching;
-                  if (!_isSearching) {
-                    _searchController.clear();
-                    filteredSurahs = pageIndex == 0
-                        ? pageManager.favoritesNotifier.value
-                        : surahs;
-                  }
-                });
-              },
-              icon: Icon(_isSearching ? Icons.close : Icons.search)),
+  Widget navigation() => Container(padding:const EdgeInsets.fromLTRB(17,7,17,11),decoration:BoxDecoration(border:Border(top:BorderSide(color:Theme.of(context).dividerColor.withOpacity(.15)))),
+    child:Row(children:[
+      navItem(Icons.menu_book_rounded,'القرآن',0),navItem(Icons.bookmarks_rounded,'المحفوظات',1),navItem(Icons.auto_awesome_rounded,'الأذكار',3),navItem(Icons.mosque_rounded,'الصلاة',4),navItem(Icons.settings_rounded,'الإعدادات',2),
+    ]));
 
-          // L A Y O U T  S E T T I N G
-          IconButton(
-              key: changeViewKey,
-              onPressed: () => setState(() => isListView = !isListView),
-              icon: Icon(isListView ? Icons.list : Icons.grid_view)),
-        ],
-      );
+  Widget navItem(IconData icon,String label,int value) {
+    final active=tab==value;
+    return Expanded(child:InkWell(onTap:()=>setState((){tab=value;query='';search.clear();}),child:Padding(
+      padding:const EdgeInsets.symmetric(vertical:5),child:Column(mainAxisSize:MainAxisSize.min,children:[
+        Icon(icon,color:active?leaf:Theme.of(context).hintColor),const SizedBox(height:3),
+        Text(label,style:TextStyle(fontSize:11,fontWeight:active?FontWeight.w800:FontWeight.w500,color:active?leaf:Theme.of(context).hintColor)),
+      ]))));
+  }
+
+  Widget adhkarPage() => ListView(padding:const EdgeInsets.all(20),children:[
+    const Text('الأذكار',style:TextStyle(fontSize:25,fontWeight:FontWeight.w900)),
+    const SizedBox(height:6),Text('طمئن قلبك بذكر الله',style:TextStyle(color:Theme.of(context).hintColor)),
+    const SizedBox(height:16),
+    for(final item in const [
+      ('أذكار الصباح','أصبحنا وأصبح الملك لله، والحمد لله، لا إله إلا الله وحده لا شريك له.',3),
+      ('سيد الاستغفار','اللهم أنت ربي لا إله إلا أنت، خلقتني وأنا عبدك، وأنا على عهدك ووعدك ما استطعت.',1),
+      ('التسبيح','سبحان الله وبحمده.',100),('التحميد','الحمد لله.',33),
+      ('التكبير','الله أكبر.',33),('الصلاة على النبي','اللهم صل وسلم على نبينا محمد.',10),
+      ('أذكار المساء','أمسينا وأمسى الملك لله، والحمد لله، لا إله إلا الله وحده لا شريك له.',3)
+    ]) Card(elevation:0,margin:const EdgeInsets.only(bottom:10),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text(item.$1,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:16)),
+      const SizedBox(height:10),Text(item.$2,textDirection:TextDirection.rtl,style:const TextStyle(fontSize:17,height:1.9)),
+      const SizedBox(height:8),Align(alignment:Alignment.centerRight,child:Text('العدد المستهدف: '+item.$3.toString(),style:const TextStyle(color:leaf,fontWeight:FontWeight.w700)))
+    ])))
+  ]);
+
+  Widget prayerPage() => ListView(padding:const EdgeInsets.all(20),children:[
+    const Text('الصلاة والقبلة',style:TextStyle(fontSize:25,fontWeight:FontWeight.w900)),
+    const SizedBox(height:6),Text('مواقيت الصلاة · الدار البيضاء',style:TextStyle(color:Theme.of(context).hintColor)),
+    const SizedBox(height:18),
+    Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:forest,borderRadius:BorderRadius.circular(22)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text('الدار البيضاء، المغرب',style:TextStyle(color:Color(0xFFE8D4AD),fontWeight:FontWeight.w700)),
+      SizedBox(height:12),Text('﴿ إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَّوْقُوتًا ﴾',textDirection:TextDirection.rtl,style:TextStyle(color:Colors.white,fontSize:18,height:1.8))
+    ])),
+    const SizedBox(height:12),
+    if (prayerLoading) const Padding(padding:EdgeInsets.all(20),child:Center(child:CircularProgressIndicator()))
+    else if (prayerTimes == null) Card(elevation:0,child:ListTile(
+      leading:const Icon(Icons.wifi_off_rounded),title:const Text('تعذر تحميل المواقيت'),
+      trailing:IconButton(onPressed:loadPrayerTimes,icon:const Icon(Icons.refresh_rounded))))
+    else for(final p in const [('الفجر','Fajr'),('الشروق','Sunrise'),('الظهر','Dhuhr'),('العصر','Asr'),('المغرب','Maghrib'),('العشاء','Isha')])
+      Card(elevation:0,child:ListTile(leading:const Icon(Icons.access_time_rounded,color:forest),title:Text(p.$1),
+        trailing:Text(prayerTimes![p.$2]?.toString().split(' ').first ?? '--:--',style:const TextStyle(fontWeight:FontWeight.w800,color:forest)))),
+    const SizedBox(height:12),
+    Card(elevation:0,child:const ListTile(leading:Icon(Icons.explore_rounded,color:forest),title:Text('اتجاه القبلة'),subtitle:Text('اتجاه تقريبي من الدار البيضاء · شرق مائل إلى الجنوب')))
+  ]);
+
+  Widget settingsPage() => ListView(padding:const EdgeInsets.all(20),children:[
+    const Text('الإعدادات',style:TextStyle(fontSize:25,fontWeight:FontWeight.w900)),
+    const SizedBox(height:5),Text('خصص تجربتك مع SAKINA',style:TextStyle(color:Theme.of(context).hintColor)),
+    const SizedBox(height:20),
+    Card(elevation:0,child:ListTile(leading:const CircleAvatar(backgroundColor:Color(0xFFE6EEE7),child:Icon(Icons.record_voice_over,color:forest)),
+      title:const Text('القارئ الافتراضي'),subtitle:Text(reciter),trailing:const Icon(Icons.chevron_right),
+      onTap:chooseReciter)),
+    Card(elevation:0,child:SwitchListTile(secondary:const Icon(Icons.dark_mode_rounded),title:const Text('الوضع الليلي'),subtitle:Text(widget.dark?'مفعّل':'غير مفعّل'),value:widget.dark,onChanged:widget.onDark)),
+    const SizedBox(height:18),const Center(child:Text('صُمّم ليمنح يومك مزيداً من السكينة',style:TextStyle(color:gold,fontWeight:FontWeight.w600))),
+    const SizedBox(height:15),const Center(child:Text('SAKINA · الإصدار 2.0',style:TextStyle(fontSize:11))),
+  ]);
+
+  void chooseReciter() => showModalBottomSheet(context:context,showDragHandle:true,builder:(ctx)=>SafeArea(child:ListView(shrinkWrap:true,children:[
+    const Padding(padding:EdgeInsets.all(18),child:Text('اختر القارئ',style:TextStyle(fontSize:18,fontWeight:FontWeight.w800))),
+    for(final r in reciters) RadioListTile<int>(value:r.$1,groupValue:reciterId,title:Text(r.$2),activeColor:leaf,
+      onChanged:(id){if(id==null)return;setState((){reciterId=id;reciter=r.$2;});Navigator.pop(ctx);if(current!=null)play(current!);}),
+  ])));
 }
