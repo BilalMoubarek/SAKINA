@@ -146,7 +146,7 @@ class _HomePageState extends State<HomePage> {
     if (cached != null) { try { final rows=(jsonDecode(cached) as List).cast<Map<String,dynamic>>(); if(mounted)setState((){adhkar=rows;adhkarLoading=false;}); } catch (_) {} }
     try {
       final uri=Uri.parse('$supabaseUrl/rest/v1/sakina_adhkar?select=title,content,category,repeat_count,reference&is_active=eq.true&order=sort_order.asc');
-      final response=await http.get(uri,headers:{'apikey':supabasePublicKey,'Authorization':'Bearer $supabasePublicKey','Accept':'application/json'}).timeout(const Duration(seconds:10));
+      final response=await http.get(uri,headers:{'apikey':supabasePublicKey,'Accept':'application/json'}).timeout(const Duration(seconds:10));
       if(response.statusCode!=200) throw Exception('HTTP ${response.statusCode}');
       final rows=(jsonDecode(response.body) as List).cast<Map<String,dynamic>>();
       await prefs.setString('sakina_adhkar_cache',jsonEncode(rows));
@@ -172,14 +172,11 @@ class _HomePageState extends State<HomePage> {
     await p.setInt('sakina_last', s.id);
     lastId = s.id;
     try {
-      String url;
-      if (reciterId == 92) {
-        url = 'https://server11.mp3quran.net/yasser/${s.id.toString().padLeft(3, "0")}.mp3';
-      } else {
-        final r = await http.get(Uri.parse('$api/chapter_recitations/$reciterId/${s.id}')).timeout(const Duration(seconds: 15));
-        if (r.statusCode != 200) throw Exception();
-        url = (jsonDecode(r.body) as Map<String,dynamic>)['audio_file']['audio_url'] as String;
-      }
+      final response = await http.get(Uri.parse('$api/chapter_recitations/$reciterId/${s.id}')).timeout(const Duration(seconds: 15));
+      if (response.statusCode != 200) throw Exception('HTTP ${response.statusCode}');
+      final audioFile = (jsonDecode(response.body) as Map<String,dynamic>)['audio_file'] as Map<String,dynamic>?;
+      final url = audioFile?['audio_url'] as String?;
+      if (url == null || url.isEmpty) throw Exception('No audio URL for this reciter and surah');
       await audio.setAudioSource(AudioSource.uri(Uri.parse(url)), preload: true).timeout(const Duration(seconds: 20));
       await audio.play();
     } catch (_) {
