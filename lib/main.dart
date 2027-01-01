@@ -57,13 +57,14 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final audio = AudioPlayer();
   final search = TextEditingController();
-  final reciters = const [(7,'مشاري العفاسي'),(3,'عبدالرحمن السديس'),(6,'محمود خليل الحصري'),(4,'أبو بكر الشاطري'),(92,'ياسر الدوسري'),(2,'عبدالباسط عبدالصمد'),(9,'محمد صديق المنشاوي')];
+  final List<(int,String)> reciters = [(7,'مشاري العفاسي'),(3,'عبدالرحمن السديس'),(6,'محمود خليل الحصري'),(4,'أبو بكر الشاطري'),(92,'ياسر الدوسري'),(2,'عبدالباسط عبدالصمد'),(9,'محمد صديق المنشاوي')];
   List<Surah> surahs = [];
   Set<int> saved = {};
   int tab = 0, reciterId = 7;
   String reciter = 'مشاري العفاسي', query = '';
   Surah? current;
-  bool loading = true, playing = false;
+  bool loading = true, playing = false, recitersLoading = false;
+  Duration position = Duration.zero, duration = Duration.zero;
   String? error;
   int? lastId;
   Map<String, dynamic>? prayerTimes;
@@ -73,8 +74,11 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     load();
+    loadReciters();
     loadPrayerTimes();
     audio.playerStateStream.listen((s) { if (mounted) setState(() => playing = s.playing); });
+    audio.positionStream.listen((v) { if (mounted) setState(() => position = v); });
+    audio.durationStream.listen((v) { if (mounted) setState(() => duration = v ?? Duration.zero); });
   }
 
   Future<void> load() async {
@@ -82,20 +86,45 @@ class _HomePageState extends State<HomePage> {
       final prefs = await SharedPreferences.getInstance();
       saved = (prefs.getStringList('sakina_saved') ?? []).map(int.parse).toSet();
       lastId = prefs.getInt('sakina_last');
-      final r = await http.get(Uri.parse('$api/chapters'));
-      if (r.statusCode != 200) throw Exception();
+      final prefs = await SharedPreferences.getInstance();
+      final cached = prefs.getString('sakina_chapters_cache');
+      if (cached != null) {
+        final rows = jsonDecode(cached) as List;
+        if (mounted) setState(() { surahs = rows.map((e) => Surah.fromJson(e as Map<String,dynamic>)).toList(); loading = false; });
+      }
+      final r = await http.get(Uri.parse('$api/chapters'), headers: {'Accept':'application/json'}).timeout(const Duration(seconds: 12));
+      if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
       final data = jsonDecode(r.body) as Map<String,dynamic>;
+      final rows = (data['chapters'] as List).cast<Map<String,dynamic>>();
+      await prefs.setString('sakina_chapters_cache', jsonEncode(rows));
       if (!mounted) return;
-      setState(() { surahs = (data['chapters'] as List).map((e) => Surah.fromJson(e)).toList(); loading = false; });
+      setState(() { surahs = rows.map((e) => Surah.fromJson(e)).toList(); loading = false; error = null; });
     } catch (_) {
       if (mounted) setState(() { loading = false; error = 'تعذر تحميل السور. تحقق من اتصال الإنترنت.'; });
     }
   }
 
+  Future<void> loadReciters() async {
+    if (mounted) setState(() => recitersLoading = true);
+    try {
+      final response = await http.get(Uri.parse('$api/resources/recitations'), headers: {'Accept':'application/json'}).timeout(const Duration(seconds: 12));
+      if (response.statusCode != 200) throw Exception('HTTP ${response.statusCode}');
+      final body = jsonDecode(response.body) as Map<String,dynamic>;
+      final rows = (body['recitations'] as List? ?? []).cast<Map<String,dynamic>>();
+      final loaded = rows.map((e) => (e['id'] as num, (e['reciter_name'] ?? e['name'] ?? 'قارئ').toString())).toList();
+      if (loaded.isNotEmpty && mounted) {
+        final prefs = await SharedPreferences.getInstance();
+        final savedId = prefs.getInt('sakina_reciter_id');
+        setState(() { reciters..clear()..addAll(loaded); if (savedId != null && loaded.any((r) => r.$1 == savedId)) { reciterId = savedId; reciter = loaded.firstWhere((r) => r.$1 == savedId).$2; } else if (!loaded.any((r) => r.$1 == reciterId)) { reciterId = loaded.first.$1; reciter = loaded.first.$2; } });
+      }
+    } catch (_) { /* Keep the verified offline fallback list. */ }
+    if (mounted) setState(() => recitersLoading = false);
+  }
+
   Future<void> loadPrayerTimes() async {
     try {
       final uri = Uri.parse('https://api.aladhan.com/v1/timingsByCity?city=Casablanca&country=Morocco&method=2');
-      final response = await http.get(uri);
+      final response = await http.get(uri).timeout(const Duration(seconds: 12));
       if (response.statusCode != 200) throw Exception();
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       if (mounted) setState(() {
@@ -120,7 +149,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> play(Surah s) async {
-    setState(() => current = s);
+    setState(() { current = s; position = Duration.zero; duration = Duration.zero; });
     final p = await SharedPreferences.getInstance();
     await p.setInt('sakina_last', s.id);
     lastId = s.id;
@@ -129,15 +158,34 @@ class _HomePageState extends State<HomePage> {
       if (reciterId == 92) {
         url = 'https://server11.mp3quran.net/yasser/${s.id.toString().padLeft(3, "0")}.mp3';
       } else {
-        final r = await http.get(Uri.parse('$api/chapter_recitations/$reciterId/${s.id}'));
+        final r = await http.get(Uri.parse('$api/chapter_recitations/$reciterId/${s.id}')).timeout(const Duration(seconds: 15));
         if (r.statusCode != 200) throw Exception();
         url = (jsonDecode(r.body) as Map<String,dynamic>)['audio_file']['audio_url'] as String;
       }
-      await audio.setUrl(url);
+      await audio.setAudioSource(AudioSource.uri(Uri.parse(url)), preload: true).timeout(const Duration(seconds: 20));
       await audio.play();
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر تشغيل التلاوة. جرّب قارئاً آخر.')));
     }
+  }
+
+  Future<void> chooseReciter() async {
+    final selected = await showModalBottomSheet<(int,String)>(context: context, showDragHandle: true, builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Padding(padding: const EdgeInsets.all(18), child: Row(children: [const Expanded(child: Text('اختر القارئ', style: TextStyle(fontSize:18,fontWeight:FontWeight.w800))), if (recitersLoading) const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2))])),
+      Flexible(child: ListView(shrinkWrap:true, children: [for (final r in reciters) RadioListTile<int>(value:r.$1,groupValue:reciterId,title:Text(r.$2),onChanged:(_){Navigator.pop(ctx,r);})]))
+    ])));
+    if (selected == null || !mounted) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('sakina_reciter_id', selected.$1);
+    setState(() { reciterId=selected.$1; reciter=selected.$2; });
+    if (current != null) await play(current!);
+  }
+
+  Future<void> playAdjacent(int step) async {
+    if (current == null || surahs.isEmpty) return;
+    final index = surahs.indexWhere((s) => s.id == current!.id);
+    final next = (index + step).clamp(0, surahs.length - 1);
+    if (next != index) await play(surahs[next]);
   }
 
   @override
@@ -231,16 +279,19 @@ class _HomePageState extends State<HomePage> {
     )),
   );
 
-  Widget miniPlayer() => Container(margin:const EdgeInsets.fromLTRB(13,3,13,7),padding:const EdgeInsets.symmetric(horizontal:12,vertical:8),
-    decoration:BoxDecoration(color:forest,borderRadius:BorderRadius.circular(17)),child:Row(children:[
-      const Icon(Icons.graphic_eq_rounded,color:Color(0xFFE8D4AD),size:27),const SizedBox(width:10),
-      Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Text(current!.arabic,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w800)),
-        Text(reciter,style:TextStyle(color:Colors.white.withOpacity(.7),fontSize:11)),
-      ])),
-      IconButton(onPressed:()=>audio.seek(Duration.zero),icon:const Icon(Icons.replay_rounded,color:Colors.white)),
-      IconButton(onPressed:()=>playing?audio.pause():audio.play(),icon:Icon(playing?Icons.pause_circle_filled:Icons.play_circle_fill,color:Colors.white,size:33)),
+  Widget miniPlayer() => Container(margin:const EdgeInsets.fromLTRB(13,3,13,7),padding:const EdgeInsets.symmetric(horizontal:12,vertical:9),
+    decoration:BoxDecoration(color:forest,borderRadius:BorderRadius.circular(17)),child:Column(mainAxisSize:MainAxisSize.min,children:[
+      Row(children:[
+        const Icon(Icons.graphic_eq_rounded,color:Color(0xFFE8D4AD),size:25),const SizedBox(width:10),
+        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(current!.arabic,style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w800)),Text(reciter,style:TextStyle(color:Colors.white.withOpacity(.7),fontSize:11))])),
+        IconButton(tooltip:'السورة السابقة',onPressed:()=>playAdjacent(-1),icon:const Icon(Icons.skip_previous_rounded,color:Colors.white)),
+        IconButton(tooltip:playing?'إيقاف مؤقت':'تشغيل',onPressed:()=>playing?audio.pause():audio.play(),icon:Icon(playing?Icons.pause_circle_filled:Icons.play_circle_fill,color:Colors.white,size:34)),
+        IconButton(tooltip:'السورة التالية',onPressed:()=>playAdjacent(1),icon:const Icon(Icons.skip_next_rounded,color:Colors.white)),
+      ]),
+      Row(children:[Text(_clock(position),style:const TextStyle(color:Colors.white70,fontSize:10)),Expanded(child:SliderTheme(data:SliderTheme.of(context).copyWith(trackHeight:2,thumbShape:const RoundSliderThumbShape(enabledThumbRadius:5)),child:Slider(min:0,max:duration.inMilliseconds>0?duration.inMilliseconds.toDouble():1,value:position.inMilliseconds.clamp(0,duration.inMilliseconds>0?duration.inMilliseconds:1).toDouble(),onChanged:duration==Duration.zero?null:(v)=>audio.seek(Duration(milliseconds:v.round())),activeColor:const Color(0xFFE8D4AD),inactiveColor:Colors.white24))),Text(_clock(duration),style:const TextStyle(color:Colors.white70,fontSize:10))])
     ]));
+
+  String _clock(Duration d) { final m=d.inMinutes.toString().padLeft(2,'0'); final s=(d.inSeconds%60).toString().padLeft(2,'0'); return '$m:$s'; }
 
   Widget navigation() => Container(padding:const EdgeInsets.fromLTRB(17,7,17,11),decoration:BoxDecoration(border:Border(top:BorderSide(color:Theme.of(context).dividerColor.withOpacity(.15)))),
     child:Row(children:[
