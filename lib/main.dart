@@ -241,9 +241,9 @@ class _HomePageState extends State<HomePage> {
     child: Row(children: [
       Container(width: 43,height: 43,decoration: BoxDecoration(color: forest,borderRadius: BorderRadius.circular(15)),child: const Icon(Icons.spa_rounded,color: Colors.white)),
       const SizedBox(width: 12),
-      const Column(crossAxisAlignment: CrossAxisAlignment.start,children: [
-        Text('SAKINA',style: TextStyle(fontWeight: FontWeight.w900,fontSize: 18,letterSpacing: 2.5)),
-        Text('سَكِينَة · $tagline',style: TextStyle(fontSize: 11,color: gold,fontWeight: FontWeight.w700)),
+      Column(crossAxisAlignment: CrossAxisAlignment.start,children: [
+        const Text('SAKINA',style: TextStyle(fontWeight: FontWeight.w900,fontSize: 18,letterSpacing: 2.5)),
+        Text('سَكِينَة · $tagline',style: const TextStyle(fontSize: 11,color: gold,fontWeight: FontWeight.w700)),
       ]),
       const Spacer(),
       IconButton(onPressed: () => setState(() => tab = 2),icon: const Icon(Icons.tune_rounded)),
