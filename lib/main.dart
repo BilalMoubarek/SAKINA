@@ -366,9 +366,9 @@ class _HomePageState extends State<HomePage> {
     const Text('الصلاة والقبلة',style:TextStyle(fontSize:25,fontWeight:FontWeight.w900)),
     const SizedBox(height:6),Text('مواقيت الصلاة · $prayerCity',style:TextStyle(color:Theme.of(context).hintColor)),
     const SizedBox(height:18),
-    Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:forest,borderRadius:BorderRadius.circular(22)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Text('$prayerCity، $prayerCountry',style:TextStyle(color:Color(0xFFE8D4AD),fontWeight:FontWeight.w700)),
-      SizedBox(height:12),Text('﴿ إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَّوْقُوتًا ﴾',textDirection:TextDirection.rtl,style:TextStyle(color:Colors.white,fontSize:18,height:1.8))
+    Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:forest,borderRadius:BorderRadius.circular(22)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text('$prayerCity، $prayerCountry',style:const TextStyle(color:Color(0xFFE8D4AD),fontWeight:FontWeight.w700)),
+      const SizedBox(height:12),const Text('﴿ إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَّوْقُوتًا ﴾',textDirection:TextDirection.rtl,style:TextStyle(color:Colors.white,fontSize:18,height:1.8))
     ])),
     const SizedBox(height:12),
     if (prayerLoading) const Padding(padding:EdgeInsets.all(20),child:Center(child:CircularProgressIndicator()))
