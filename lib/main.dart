@@ -113,14 +113,23 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> loadReciters() async {
     if (mounted) setState(() => recitersLoading = true);
+    final prefs = await SharedPreferences.getInstance();
+    final cached = prefs.getString('sakina_reciters_cache');
+    if (cached != null) {
+      try {
+        final rows = (jsonDecode(cached) as List).cast<Map<String,dynamic>>();
+        final saved = rows.map((e) => (e['id'] as int, e['name'].toString())).toList();
+        if (saved.isNotEmpty && mounted) setState(() { reciters..clear()..addAll(saved); if (!saved.any((r) => r.$1 == reciterId)) { reciterId=saved.first.$1; reciter=saved.first.$2; } });
+      } catch (_) {}
+    }
     try {
       final response = await http.get(Uri.parse('$api/resources/recitations'), headers: {'Accept':'application/json'}).timeout(const Duration(seconds: 12));
       if (response.statusCode != 200) throw Exception('HTTP ${response.statusCode}');
       final body = jsonDecode(response.body) as Map<String,dynamic>;
       final rows = (body['recitations'] as List? ?? []).cast<Map<String,dynamic>>();
       final loaded = rows.map((e) => (e['id'] as int, (e['reciter_name'] ?? e['name'] ?? 'قارئ').toString())).toList();
+      if (loaded.isNotEmpty) await prefs.setString('sakina_reciters_cache',jsonEncode(loaded.map((r)=>{'id':r.$1,'name':r.$2}).toList()));
       if (loaded.isNotEmpty && mounted) {
-        final prefs = await SharedPreferences.getInstance();
         final savedId = prefs.getInt('sakina_reciter_id');
         setState(() { reciters..clear()..addAll(loaded); if (savedId != null && loaded.any((r) => r.$1 == savedId)) { reciterId = savedId; reciter = loaded.firstWhere((r) => r.$1 == savedId).$2; } else if (!loaded.any((r) => r.$1 == reciterId)) { reciterId = loaded.first.$1; reciter = loaded.first.$2; } });
       }
