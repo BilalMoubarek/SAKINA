@@ -66,11 +66,14 @@ class _HomePageState extends State<HomePage> {
   bool loading = true, playing = false;
   String? error;
   int? lastId;
+  Map<String, dynamic>? prayerTimes;
+  bool prayerLoading = true;
 
   @override
   void initState() {
     super.initState();
     load();
+    loadPrayerTimes();
     audio.playerStateStream.listen((s) { if (mounted) setState(() => playing = s.playing); });
   }
 
@@ -86,6 +89,21 @@ class _HomePageState extends State<HomePage> {
       setState(() { surahs = (data['chapters'] as List).map((e) => Surah.fromJson(e)).toList(); loading = false; });
     } catch (_) {
       if (mounted) setState(() { loading = false; error = 'تعذر تحميل السور. تحقق من اتصال الإنترنت.'; });
+    }
+  }
+
+  Future<void> loadPrayerTimes() async {
+    try {
+      final uri = Uri.parse('https://api.aladhan.com/v1/timingsByCity?city=Casablanca&country=Morocco&method=2');
+      final response = await http.get(uri);
+      if (response.statusCode != 200) throw Exception();
+      final json = jsonDecode(response.body) as Map<String, dynamic>;
+      if (mounted) setState(() {
+        prayerTimes = json['data']['timings'] as Map<String, dynamic>;
+        prayerLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => prayerLoading = false);
     }
   }
 
@@ -251,7 +269,7 @@ class _HomePageState extends State<HomePage> {
     ]) Card(elevation:0,margin:const EdgeInsets.only(bottom:10),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text(item.$1,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:16)),
       const SizedBox(height:10),Text(item.$2,textDirection:TextDirection.rtl,style:const TextStyle(fontSize:17,height:1.9)),
-      const SizedBox(height:8),Align(alignment:Alignment.centerRight,child:FilledButton.tonal(onPressed:(){},child:Text('العدد المستهدف: '+item.$3.toString())))
+      const SizedBox(height:8),Align(alignment:Alignment.centerRight,child:Text('العدد المستهدف: '+item.$3.toString(),style:const TextStyle(color:emerald,fontWeight:FontWeight.w700)))
     ])))
   ]);
 
@@ -264,8 +282,13 @@ class _HomePageState extends State<HomePage> {
       SizedBox(height:12),Text('﴿ إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَّوْقُوتًا ﴾',textDirection:TextDirection.rtl,style:TextStyle(color:Colors.white,fontSize:18,height:1.8))
     ])),
     const SizedBox(height:12),
-    for(final p in const [('الفجر','05:48'),('الشروق','07:22'),('الظهر','12:35'),('العصر','15:20'),('المغرب','17:42'),('العشاء','19:05')])
-      Card(elevation:0,child:ListTile(leading:const Icon(Icons.access_time_rounded,color:forest),title:Text(p.$1),trailing:Text(p.$2,style:const TextStyle(fontWeight:FontWeight.w800,color:forest)))),
+    if (prayerLoading) const Padding(padding:EdgeInsets.all(20),child:Center(child:CircularProgressIndicator()))
+    else if (prayerTimes == null) Card(elevation:0,child:ListTile(
+      leading:const Icon(Icons.wifi_off_rounded),title:const Text('تعذر تحميل المواقيت'),
+      trailing:IconButton(onPressed:loadPrayerTimes,icon:const Icon(Icons.refresh_rounded))))
+    else for(final p in const [('الفجر','Fajr'),('الشروق','Sunrise'),('الظهر','Dhuhr'),('العصر','Asr'),('المغرب','Maghrib'),('العشاء','Isha')])
+      Card(elevation:0,child:ListTile(leading:const Icon(Icons.access_time_rounded,color:forest),title:Text(p.$1),
+        trailing:Text(prayerTimes![p.$2]?.toString().split(' ').first ?? '--:--',style:const TextStyle(fontWeight:FontWeight.w800,color:forest)))),
     const SizedBox(height:12),
     Card(elevation:0,child:const ListTile(leading:Icon(Icons.explore_rounded,color:forest),title:Text('اتجاه القبلة'),subtitle:Text('اتجاه تقريبي من الدار البيضاء · شرق مائل إلى الجنوب')))
   ]);
