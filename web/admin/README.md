@@ -14,16 +14,19 @@ The admin dashboard is a static page served at `/admin/` by the same web host as
 ## Dashboard features
 
 - Email/password sign-in and admin-role check using trusted `app_metadata`.
-- Overview counts for reciters and published audio tracks.
+- Overview counts for reciters and published audio tracks, plus recent catalogue activity.
 - Add, edit, publish, unpublish, and delete reciters.
-- Upload audio files to the `sakina-media` bucket and register tracks against a Surah and reciter.
-- Search the catalogue and sign out.
+- Upload one audio file or a batch of files to `sakina-media`; edit track metadata and replace audio files.
+- Search the audio catalogue and sign out.
+- Manage the adhkar library: create, edit, publish, hide, and delete entries, including repetition counts and references.
+- Manage public app copy and prayer city/country; the Flutter app reads and caches these settings.
+- Review admin activity history.
 
 ## Security model
 
 - The browser uses only the project's publishable/anon key.
 - Every catalogue table has RLS enabled.
-- Public app users can read only active reciters, active tracks, and explicitly public settings.
+- Public app users can read only active reciters, active tracks, active adhkar, and explicitly public settings.
 - Write operations and media uploads require `app_metadata.role = admin`.
 - Never use `user_metadata` for authorization. Never expose a service-role or secret key.
 
