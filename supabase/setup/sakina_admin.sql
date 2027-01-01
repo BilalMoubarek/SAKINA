@@ -140,3 +140,45 @@ using (bucket_id = 'sakina-media' and ((select auth.jwt()) -> 'app_metadata' ->>
 -- set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role":"admin"}'::jsonb
 -- where lower(email) = lower('YOUR_ADMIN_EMAIL');
 -- Then sign out and sign back in so the new app_metadata claim is present.
+
+
+-- Managed adhkar library consumed by the Flutter app and edited in Admin Studio.
+create table if not exists public.sakina_adhkar (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  content text not null,
+  category text not null default 'عام',
+  repeat_count integer not null default 1 check (repeat_count between 1 and 1000),
+  reference text not null default '',
+  sort_order integer not null default 0,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists sakina_adhkar_active_sort_idx on public.sakina_adhkar(is_active, sort_order);
+alter table public.sakina_adhkar enable row level security;
+drop policy if exists "Public reads active adhkar" on public.sakina_adhkar;
+create policy "Public reads active adhkar" on public.sakina_adhkar for select to anon using (is_active = true);
+drop policy if exists "Authenticated reads adhkar" on public.sakina_adhkar;
+create policy "Authenticated reads adhkar" on public.sakina_adhkar for select to authenticated using (is_active = true or ((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
+drop policy if exists "Admins insert adhkar" on public.sakina_adhkar;
+create policy "Admins insert adhkar" on public.sakina_adhkar for insert to authenticated with check (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
+drop policy if exists "Admins update adhkar" on public.sakina_adhkar;
+create policy "Admins update adhkar" on public.sakina_adhkar for update to authenticated using (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin') with check (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
+drop policy if exists "Admins delete adhkar" on public.sakina_adhkar;
+create policy "Admins delete adhkar" on public.sakina_adhkar for delete to authenticated using (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
+grant select on public.sakina_adhkar to anon, authenticated;
+grant insert, update, delete on public.sakina_adhkar to authenticated;
+
+insert into public.sakina_adhkar (title,content,category,repeat_count,reference,sort_order,is_active)
+select v.title,v.content,v.category,v.repeat_count,v.reference,v.sort_order,true
+from (values
+('أذكار الصباح','أصبحنا وأصبح الملك لله، والحمد لله، لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير.','الصباح',1,'',10),
+('سيد الاستغفار','اللهم أنت ربي لا إله إلا أنت، خلقتني وأنا عبدك، وأنا على عهدك ووعدك ما استطعت، أعوذ بك من شر ما صنعت، أبوء لك بنعمتك عليّ، وأبوء بذنبي فاغفر لي؛ فإنه لا يغفر الذنوب إلا أنت.','الصباح والمساء',1,'صحيح البخاري',20),
+('التسبيح','سبحان الله وبحمده.','عام',100,'',30),
+('التحميد','الحمد لله.','عام',33,'',40),
+('التكبير','الله أكبر.','عام',33,'',50),
+('الصلاة على النبي ﷺ','اللهم صل وسلم على نبينا محمد.','عام',10,'',60),
+('أذكار المساء','أمسينا وأمسى الملك لله، والحمد لله، لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير.','المساء',1,'',70)
+) as v(title,content,category,repeat_count,reference,sort_order)
+where not exists (select 1 from public.sakina_adhkar);

@@ -36,6 +36,7 @@
     <button class="nav-item active" data-page="overview"><span>◫</span> نظرة عامة</button>
     <button class="nav-item" data-page="reciters"><span>♬</span> القرّاء</button>
     <button class="nav-item" data-page="tracks"><span>♫</span> التلاوات الصوتية</button>
+    <button class="nav-item" data-page="adhkar"><span>✧</span> إدارة الأذكار</button>
     <button class="nav-item" data-page="settings"><span>⚙</span> إعدادات الموقع</button>
     <div class="sidebar-bottom">
       <div class="admin-chip"><span class="avatar">S</span><span><b id="adminEmail">Admin</b><small>مدير النظام</small></span></div>
@@ -60,6 +61,7 @@
         <article class="stat"><span>إجمالي القرّاء</span><strong id="reciterCount">—</strong><small>في مكتبة SAKINA</small></article>
         <article class="stat"><span>التلاوات الصوتية</span><strong id="trackCount">—</strong><small>كل الملفات المسجلة</small></article>
         <article class="stat"><span>التلاوات المنشورة</span><strong id="publishedCount">—</strong><small>متاحة للمستمعين</small></article>
+        <article class="stat"><span>الأذكار</span><strong id="adhkarCount">—</strong><small>في المكتبة</small></article>
       </div>
       <div class="panel">
         <div class="panel-head"><div><h3>آخر التلاوات المضافة</h3><p>أحدث المحتوى في مكتبتك الصوتية</p></div><button class="btn ghost" data-go="tracks">إدارة التلاوات ←</button></div>
@@ -94,17 +96,46 @@
       <div class="panel form-panel">
         <div class="panel-head"><div><h3>إضافة تلاوة جديدة</h3><p>الملفات تُرفع إلى مساحة SAKINA الصوتية.</p></div></div>
         <form id="trackForm" class="form-grid">
+          <input type="hidden" id="trackId">
           <label>عنوان التلاوة<input id="trackTitle" required placeholder="سورة البقرة"></label>
           <label>رقم السورة<input id="trackSurah" type="number" min="1" max="114" required placeholder="2"></label>
           <label>القارئ<select id="trackReciter"><option value="">بدون تحديد</option></select></label>
           <label>مدة التلاوة بالثواني<input id="trackDuration" type="number" min="0" placeholder="اختياري"></label>
-          <label class="wide">ملف الصوت<input id="trackFile" type="file" accept="audio/*" required><small class="hint">الحد الأقصى 500MB. الصيغ المدعومة حسب إعدادات التخزين.</small></label>
+          <label class="wide">ملف الصوت<input id="trackFile" type="file" accept="audio/*"><small class="hint">الحد الأقصى 500MB. الصيغ المدعومة حسب إعدادات التخزين.</small></label>
           <label>ترتيب الظهور<input id="trackOrder" type="number" value="0"></label>
           <label class="check"><input id="trackActive" type="checkbox" checked> نشر التلاوة مباشرة</label>
           <div class="form-actions wide"><button class="btn primary" id="uploadTrack" type="submit">رفع وحفظ التلاوة</button></div>
         </form>
       </div>
+      <div class="panel form-panel">
+        <div class="panel-head"><div><h3>رفع مجموعة تلاوات دفعة واحدة</h3><p>اختر ملفات قارئ واحد؛ يمكن قراءة رقم السورة من اسم الملف أو استعمال ترقيم متتابع.</p></div></div>
+        <form id="bulkTrackForm" class="form-grid">
+          <label class="wide">ملفات الصوت<input id="bulkTrackFiles" type="file" accept="audio/*" multiple required><small class="hint">أسماء مثل 001.mp3 أو 2-albaqara.mp3 تساعد على تحديد السورة تلقائياً.</small></label>
+          <label>القارئ<select id="bulkTrackReciter"><option value="">بدون تحديد</option></select></label>
+          <label>أول رقم سورة عند غياب الرقم من الاسم<input id="bulkStartSurah" type="number" min="1" max="114" value="1"></label>
+          <div class="form-actions wide"><button class="btn primary" id="bulkUploadButton" type="submit">رفع المجموعة</button><span class="hint" id="bulkUploadStatus" role="status"></span></div>
+        </form>
+      </div>
       <div class="panel"><div class="panel-head"><div><h3>مكتبة الصوتيات</h3><p>جميع الملفات المسجلة.</p></div><input class="search" id="trackSearch" placeholder="ابحث عن تلاوة..."></div><div id="trackTable" class="table-wrap"><div class="empty">جارٍ التحميل...</div></div></div>
+    </section>
+
+    <section class="page hidden" id="page-adhkar">
+      <div class="section-intro"><div><h2>مكتبة الأذكار</h2><p>إضافة الأذكار وتعديلها وتنظيمها ونشرها مباشرة داخل التطبيق.</p></div></div>
+      <div class="panel form-panel">
+        <div class="panel-head"><div><h3 id="dhikrFormTitle">إضافة ذكر جديد</h3><p>اكتب النص كما تريد ظهوره للمستخدم، مع العدد والمرجع عند توفره.</p></div></div>
+        <form id="dhikrForm" class="form-grid">
+          <input type="hidden" id="dhikrId">
+          <label>عنوان الذكر<input id="dhikrTitle" required maxlength="140" placeholder="أذكار الصباح"></label>
+          <label>التصنيف<input id="dhikrCategory" required maxlength="60" value="عام" placeholder="الصباح / المساء / عام"></label>
+          <label class="wide">نص الذكر<textarea id="dhikrContent" required rows="4" maxlength="5000" placeholder="اكتب نص الذكر كاملاً..."></textarea></label>
+          <label>عدد التكرار<input id="dhikrCount" type="number" min="1" max="1000" value="1" required></label>
+          <label>المصدر أو المرجع<input id="dhikrReference" maxlength="180" placeholder="اختياري"></label>
+          <label>ترتيب الظهور<input id="dhikrOrder" type="number" value="0"></label>
+          <label class="check"><input id="dhikrActive" type="checkbox" checked> نشر الذكر في التطبيق</label>
+          <div class="form-actions wide"><button class="btn primary" type="submit">حفظ الذكر</button><button class="btn ghost hidden" id="cancelDhikr" type="button">إلغاء التعديل</button></div>
+        </form>
+      </div>
+      <div class="panel"><div class="panel-head"><div><h3>جميع الأذكار</h3><p>تعديل النص أو إخفاؤه أو حذفه.</p></div><input class="search" id="dhikrSearch" placeholder="ابحث في الأذكار..."></div><div id="dhikrTable" class="table-wrap"><div class="empty">جارٍ التحميل...</div></div></div>
     </section>
 
     <section class="page hidden" id="page-settings">
@@ -114,6 +145,8 @@
         <form id="settingsForm" class="form-grid">
           <label>الشعار النصي<input id="settingTagline" maxlength="120" value="Find Your Peace."></label>
           <label>رسالة الترحيب<input id="settingWelcome" maxlength="160" value="استمع، تأمل، وعد إلى السكينة."></label>
+          <label>مدينة مواقيت الصلاة<input id="settingCity" maxlength="80" value="Casablanca"></label>
+          <label>الدولة<input id="settingCountry" maxlength="80" value="Morocco"></label>
           <label class="check"><input id="settingPublic" type="checkbox" checked> إتاحة الإعدادات العامة للتطبيق</label>
           <div class="form-actions wide"><button class="btn primary" type="submit">حفظ الإعدادات</button></div>
         </form>
