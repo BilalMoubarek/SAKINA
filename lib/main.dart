@@ -9,6 +9,8 @@ const leaf = Color(0xFF2E6B55);
 const gold = Color(0xFFC8A66A);
 const paper = Color(0xFFF7F6F0);
 const api = 'https://api.quran.com/api/v4';
+const supabaseUrl = 'https://fmzqtxtkptylgrtbhtrb.supabase.co';
+const supabasePublicKey = 'sb_publishable_tTc3xbYFoby-DzkanhQK_Q_q5FELXmP';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -68,7 +70,9 @@ class _HomePageState extends State<HomePage> {
   String? error;
   int? lastId;
   Map<String, dynamic>? prayerTimes;
-  bool prayerLoading = true;
+  bool prayerLoading = true, adhkarLoading = true;
+  List<Map<String,dynamic>> adhkar = [];
+  final Map<int,int> dhikrRemaining = {};
 
   @override
   void initState() {
@@ -76,6 +80,7 @@ class _HomePageState extends State<HomePage> {
     load();
     loadReciters();
     loadPrayerTimes();
+    loadAdhkar();
     audio.playerStateStream.listen((s) { if (mounted) setState(() => playing = s.playing); });
     audio.positionStream.listen((v) { if (mounted) setState(() => position = v); });
     audio.durationStream.listen((v) { if (mounted) setState(() => duration = v ?? Duration.zero); });
@@ -134,6 +139,20 @@ class _HomePageState extends State<HomePage> {
     } catch (_) {
       if (mounted) setState(() => prayerLoading = false);
     }
+  }
+
+  Future<void> loadAdhkar() async {
+    final prefs = await SharedPreferences.getInstance();
+    final cached = prefs.getString('sakina_adhkar_cache');
+    if (cached != null) { try { final rows=(jsonDecode(cached) as List).cast<Map<String,dynamic>>(); if(mounted)setState((){adhkar=rows;adhkarLoading=false;}); } catch (_) {} }
+    try {
+      final uri=Uri.parse('$supabaseUrl/rest/v1/sakina_adhkar?select=title,content,category,repeat_count,reference&is_active=eq.true&order=sort_order.asc');
+      final response=await http.get(uri,headers:{'apikey':supabasePublicKey,'Authorization':'Bearer $supabasePublicKey','Accept':'application/json'}).timeout(const Duration(seconds:10));
+      if(response.statusCode!=200) throw Exception('HTTP ${response.statusCode}');
+      final rows=(jsonDecode(response.body) as List).cast<Map<String,dynamic>>();
+      await prefs.setString('sakina_adhkar_cache',jsonEncode(rows));
+      if(mounted)setState((){adhkar=rows;adhkarLoading=false;});
+    } catch (_) { if(mounted)setState(()=>adhkarLoading=false); }
   }
 
   List<Surah> get filtered {
@@ -308,21 +327,24 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget adhkarPage() => ListView(padding:const EdgeInsets.all(20),children:[
-    const Text('الأذكار',style:TextStyle(fontSize:25,fontWeight:FontWeight.w900)),
+    Row(children:[const Expanded(child:Text('الأذكار',style:TextStyle(fontSize:25,fontWeight:FontWeight.w900))),IconButton(tooltip:'تحديث الأذكار',onPressed:loadAdhkar,icon:const Icon(Icons.refresh_rounded))]),
     const SizedBox(height:6),Text('طمئن قلبك بذكر الله',style:TextStyle(color:Theme.of(context).hintColor)),
     const SizedBox(height:16),
-    for(final item in const [
-      ('أذكار الصباح','أصبحنا وأصبح الملك لله، والحمد لله، لا إله إلا الله وحده لا شريك له.',3),
-      ('سيد الاستغفار','اللهم أنت ربي لا إله إلا أنت، خلقتني وأنا عبدك، وأنا على عهدك ووعدك ما استطعت.',1),
-      ('التسبيح','سبحان الله وبحمده.',100),('التحميد','الحمد لله.',33),
-      ('التكبير','الله أكبر.',33),('الصلاة على النبي','اللهم صل وسلم على نبينا محمد.',10),
-      ('أذكار المساء','أمسينا وأمسى الملك لله، والحمد لله، لا إله إلا الله وحده لا شريك له.',3)
-    ]) Card(elevation:0,margin:const EdgeInsets.only(bottom:10),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Text(item.$1,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:16)),
-      const SizedBox(height:10),Text(item.$2,textDirection:TextDirection.rtl,style:const TextStyle(fontSize:17,height:1.9)),
-      const SizedBox(height:8),Align(alignment:Alignment.centerRight,child:Text('العدد المستهدف: '+item.$3.toString(),style:const TextStyle(color:leaf,fontWeight:FontWeight.w700)))
-    ])))
+    if(adhkarLoading) const Center(child:Padding(padding:EdgeInsets.all(28),child:CircularProgressIndicator()))
+    else if(adhkar.isEmpty) const Card(child:Padding(padding:EdgeInsets.all(18),child:Text('لا توجد أذكار منشورة حالياً. تحقق من اتصال الإنترنت أو لوحة الإدارة.')))
+    else for(var i=0;i<adhkar.length;i++) _dhikrCard(adhkar[i],i)
   ]);
+
+  Widget _dhikrCard(Map<String,dynamic> item,int index) {
+    final target=(item['repeat_count'] as num?)?.toInt()??1;
+    final remaining=dhikrRemaining[index]??target;
+    return Card(elevation:0,margin:const EdgeInsets.only(bottom:11),child:Padding(padding:const EdgeInsets.all(17),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Row(children:[Expanded(child:Text((item['title']??'ذكر').toString(),style:const TextStyle(fontWeight:FontWeight.w800,fontSize:16))),Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:5),decoration:BoxDecoration(color:const Color(0xFFE6EEE7),borderRadius:BorderRadius.circular(20)),child:Text((item['category']??'عام').toString(),style:const TextStyle(color:forest,fontSize:11,fontWeight:FontWeight.w700)))]),
+      const SizedBox(height:12),Text((item['content']??'').toString(),textDirection:TextDirection.rtl,textAlign:TextAlign.justify,style:const TextStyle(fontSize:19,height:1.95)),
+      if((item['reference']??'').toString().isNotEmpty) Padding(padding:const EdgeInsets.only(top:8),child:Text('المرجع: ${item['reference']}',style:TextStyle(fontSize:11,color:Theme.of(context).hintColor))),
+      const SizedBox(height:13),Row(children:[Expanded(child:Text(remaining==0?'اكتمل الذكر ✓':'المتبقي: $remaining من $target',style:TextStyle(color:remaining==0?leaf:Theme.of(context).hintColor,fontWeight:FontWeight.w700))),OutlinedButton.icon(onPressed:remaining==0?()=>setState(()=>dhikrRemaining[index]=target):()=>setState(()=>dhikrRemaining[index]=remaining-1),icon:Icon(remaining==0?Icons.refresh_rounded:Icons.touch_app_rounded),label:Text(remaining==0?'إعادة':'سبّح'))])
+    ])));
+  }
 
   Widget prayerPage() => ListView(padding:const EdgeInsets.all(20),children:[
     const Text('الصلاة والقبلة',style:TextStyle(fontSize:25,fontWeight:FontWeight.w900)),
