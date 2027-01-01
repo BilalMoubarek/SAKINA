@@ -269,7 +269,7 @@ class _HomePageState extends State<HomePage> {
     ]) Card(elevation:0,margin:const EdgeInsets.only(bottom:10),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
       Text(item.$1,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:16)),
       const SizedBox(height:10),Text(item.$2,textDirection:TextDirection.rtl,style:const TextStyle(fontSize:17,height:1.9)),
-      const SizedBox(height:8),Align(alignment:Alignment.centerRight,child:Text('العدد المستهدف: '+item.$3.toString(),style:const TextStyle(color:emerald,fontWeight:FontWeight.w700)))
+      const SizedBox(height:8),Align(alignment:Alignment.centerRight,child:Text('العدد المستهدف: '+item.$3.toString(),style:const TextStyle(color:leaf,fontWeight:FontWeight.w700)))
     ])))
   ]);
 
