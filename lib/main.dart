@@ -111,7 +111,7 @@ class _HomePageState extends State<HomePage> {
       if (response.statusCode != 200) throw Exception('HTTP ${response.statusCode}');
       final body = jsonDecode(response.body) as Map<String,dynamic>;
       final rows = (body['recitations'] as List? ?? []).cast<Map<String,dynamic>>();
-      final loaded = rows.map((e) => (e['id'] as num, (e['reciter_name'] ?? e['name'] ?? 'قارئ').toString())).toList();
+      final loaded = rows.map((e) => (e['id'] as int, (e['reciter_name'] ?? e['name'] ?? 'قارئ').toString())).toList();
       if (loaded.isNotEmpty && mounted) {
         final prefs = await SharedPreferences.getInstance();
         final savedId = prefs.getInt('sakina_reciter_id');
