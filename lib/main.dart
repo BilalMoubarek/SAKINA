@@ -129,7 +129,7 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(child: Column(children: [
       header(),
-      Expanded(child: tab == 2 ? settingsPage() : library()),
+      Expanded(child: tab == 2 ? settingsPage() : tab == 3 ? adhkarPage() : tab == 4 ? prayerPage() : library()),
       if (current != null) miniPlayer(),
       navigation(),
     ])),
@@ -226,7 +226,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget navigation() => Container(padding:const EdgeInsets.fromLTRB(17,7,17,11),decoration:BoxDecoration(border:Border(top:BorderSide(color:Theme.of(context).dividerColor.withOpacity(.15)))),
     child:Row(children:[
-      navItem(Icons.menu_book_rounded,'القرآن',0),navItem(Icons.bookmarks_rounded,'المحفوظات',1),navItem(Icons.settings_rounded,'الإعدادات',2),
+      navItem(Icons.menu_book_rounded,'القرآن',0),navItem(Icons.bookmarks_rounded,'المحفوظات',1),navItem(Icons.auto_awesome_rounded,'الأذكار',3),navItem(Icons.mosque_rounded,'الصلاة',4),navItem(Icons.settings_rounded,'الإعدادات',2),
     ]));
 
   Widget navItem(IconData icon,String label,int value) {
@@ -237,6 +237,38 @@ class _HomePageState extends State<HomePage> {
         Text(label,style:TextStyle(fontSize:11,fontWeight:active?FontWeight.w800:FontWeight.w500,color:active?leaf:Theme.of(context).hintColor)),
       ]))));
   }
+
+  Widget adhkarPage() => ListView(padding:const EdgeInsets.all(20),children:[
+    const Text('الأذكار',style:TextStyle(fontSize:25,fontWeight:FontWeight.w900)),
+    const SizedBox(height:6),Text('طمئن قلبك بذكر الله',style:TextStyle(color:Theme.of(context).hintColor)),
+    const SizedBox(height:16),
+    for(final item in const [
+      ('أذكار الصباح','أصبحنا وأصبح الملك لله، والحمد لله، لا إله إلا الله وحده لا شريك له.',3),
+      ('سيد الاستغفار','اللهم أنت ربي لا إله إلا أنت، خلقتني وأنا عبدك، وأنا على عهدك ووعدك ما استطعت.',1),
+      ('التسبيح','سبحان الله وبحمده.',100),('التحميد','الحمد لله.',33),
+      ('التكبير','الله أكبر.',33),('الصلاة على النبي','اللهم صل وسلم على نبينا محمد.',10),
+      ('أذكار المساء','أمسينا وأمسى الملك لله، والحمد لله، لا إله إلا الله وحده لا شريك له.',3)
+    ]) Card(elevation:0,margin:const EdgeInsets.only(bottom:10),child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text(item.$1,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:16)),
+      const SizedBox(height:10),Text(item.$2,textDirection:TextDirection.rtl,style:const TextStyle(fontSize:17,height:1.9)),
+      const SizedBox(height:8),Align(alignment:Alignment.centerRight,child:FilledButton.tonal(onPressed:(){},child:Text('العدد المستهدف: '+item.$3.toString())))
+    ])))
+  ]);
+
+  Widget prayerPage() => ListView(padding:const EdgeInsets.all(20),children:[
+    const Text('الصلاة والقبلة',style:TextStyle(fontSize:25,fontWeight:FontWeight.w900)),
+    const SizedBox(height:6),Text('مواقيت الصلاة · الدار البيضاء',style:TextStyle(color:Theme.of(context).hintColor)),
+    const SizedBox(height:18),
+    Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:forest,borderRadius:BorderRadius.circular(22)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text('الدار البيضاء، المغرب',style:TextStyle(color:Color(0xFFE8D4AD),fontWeight:FontWeight.w700)),
+      SizedBox(height:12),Text('﴿ إِنَّ الصَّلَاةَ كَانَتْ عَلَى الْمُؤْمِنِينَ كِتَابًا مَّوْقُوتًا ﴾',textDirection:TextDirection.rtl,style:TextStyle(color:Colors.white,fontSize:18,height:1.8))
+    ])),
+    const SizedBox(height:12),
+    for(final p in const [('الفجر','05:48'),('الشروق','07:22'),('الظهر','12:35'),('العصر','15:20'),('المغرب','17:42'),('العشاء','19:05')])
+      Card(elevation:0,child:ListTile(leading:const Icon(Icons.access_time_rounded,color:forest),title:Text(p.$1),trailing:Text(p.$2,style:const TextStyle(fontWeight:FontWeight.w800,color:forest)))),
+    const SizedBox(height:12),
+    Card(elevation:0,child:const ListTile(leading:Icon(Icons.explore_rounded,color:forest),title:Text('اتجاه القبلة'),subtitle:Text('اتجاه تقريبي من الدار البيضاء · شرق مائل إلى الجنوب')))
+  ]);
 
   Widget settingsPage() => ListView(padding:const EdgeInsets.all(20),children:[
     const Text('الإعدادات',style:TextStyle(fontSize:25,fontWeight:FontWeight.w900)),
