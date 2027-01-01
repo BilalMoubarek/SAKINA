@@ -374,9 +374,4 @@ class _HomePageState extends State<HomePage> {
     const SizedBox(height:15),const Center(child:Text('SAKINA · الإصدار 2.0',style:TextStyle(fontSize:11))),
   ]);
 
-  void chooseReciter() => showModalBottomSheet(context:context,showDragHandle:true,builder:(ctx)=>SafeArea(child:ListView(shrinkWrap:true,children:[
-    const Padding(padding:EdgeInsets.all(18),child:Text('اختر القارئ',style:TextStyle(fontSize:18,fontWeight:FontWeight.w800))),
-    for(final r in reciters) RadioListTile<int>(value:r.$1,groupValue:reciterId,title:Text(r.$2),activeColor:leaf,
-      onChanged:(id){if(id==null)return;setState((){reciterId=id;reciter=r.$2;});Navigator.pop(ctx);if(current!=null)play(current!);}),
-  ])));
 }
