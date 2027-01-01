@@ -105,6 +105,15 @@
           <div class="form-actions wide"><button class="btn primary" id="uploadTrack" type="submit">رفع وحفظ التلاوة</button></div>
         </form>
       </div>
+      <div class="panel form-panel">
+        <div class="panel-head"><div><h3>رفع مجموعة تلاوات دفعة واحدة</h3><p>اختر ملفات قارئ واحد؛ يمكن قراءة رقم السورة من اسم الملف أو استعمال ترقيم متتابع.</p></div></div>
+        <form id="bulkTrackForm" class="form-grid">
+          <label class="wide">ملفات الصوت<input id="bulkTrackFiles" type="file" accept="audio/*" multiple required><small class="hint">أسماء مثل 001.mp3 أو 2-albaqara.mp3 تساعد على تحديد السورة تلقائياً.</small></label>
+          <label>القارئ<select id="bulkTrackReciter"><option value="">بدون تحديد</option></select></label>
+          <label>أول رقم سورة عند غياب الرقم من الاسم<input id="bulkStartSurah" type="number" min="1" max="114" value="1"></label>
+          <div class="form-actions wide"><button class="btn primary" id="bulkUploadButton" type="submit">رفع المجموعة</button><span class="hint" id="bulkUploadStatus" role="status"></span></div>
+        </form>
+      </div>
       <div class="panel"><div class="panel-head"><div><h3>مكتبة الصوتيات</h3><p>جميع الملفات المسجلة.</p></div><input class="search" id="trackSearch" placeholder="ابحث عن تلاوة..."></div><div id="trackTable" class="table-wrap"><div class="empty">جارٍ التحميل...</div></div></div>
     </section>
 
