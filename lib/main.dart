@@ -91,7 +91,6 @@ class _HomePageState extends State<HomePage> {
       final prefs = await SharedPreferences.getInstance();
       saved = (prefs.getStringList('sakina_saved') ?? []).map(int.parse).toSet();
       lastId = prefs.getInt('sakina_last');
-      final prefs = await SharedPreferences.getInstance();
       final cached = prefs.getString('sakina_chapters_cache');
       if (cached != null) {
         final rows = jsonDecode(cached) as List;
@@ -105,7 +104,7 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) return;
       setState(() { surahs = rows.map((e) => Surah.fromJson(e)).toList(); loading = false; error = null; });
     } catch (_) {
-      if (mounted) setState(() { loading = false; error = 'تعذر تحميل السور. تحقق من اتصال الإنترنت.'; });
+      if (mounted) setState(() { loading = false; if (surahs.isEmpty) error = 'تعذر تحميل السور. تحقق من اتصال الإنترنت.'; });
     }
   }
 
@@ -191,7 +190,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> chooseReciter() async {
     final selected = await showModalBottomSheet<(int,String)>(context: context, showDragHandle: true, builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
       Padding(padding: const EdgeInsets.all(18), child: Row(children: [const Expanded(child: Text('اختر القارئ', style: TextStyle(fontSize:18,fontWeight:FontWeight.w800))), if (recitersLoading) const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2))])),
-      Flexible(child: ListView(shrinkWrap:true, children: [for (final r in reciters) RadioListTile<int>(value:r.$1,groupValue:reciterId,title:Text(r.$2),onChanged:(_){Navigator.pop(ctx,r);})]))
+      ListView(shrinkWrap:true, children: [for (final r in reciters) RadioListTile<int>(value:r.$1,groupValue:reciterId,title:Text(r.$2),onChanged:(_){Navigator.pop(ctx,r);})])
     ])));
     if (selected == null || !mounted) return;
     final prefs = await SharedPreferences.getInstance();
